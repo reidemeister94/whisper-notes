@@ -11,7 +11,7 @@ graph TB
         AS["AppState<br/>(ObservableObject)"]
         DB["Database<br/>(SQLite3)"]
         MD["MarkdownSync<br/>(Filesystem)"]
-        TE["Transcription Engines<br/>Whisper / Cohere / Voxtral"]
+        TE["CohereService"]
         AR["AudioRecorder<br/>(AVFoundation)"]
     end
 
@@ -21,9 +21,7 @@ graph TB
     AS -->|transcribe| TE
     UI -->|record| AR
 
-    TE -->|subprocess| CLI["whisper-cli"]
-    TE -->|subprocess| CH["Bundled Cohere backend"]
-    TE -->|C interop| VX["Cvoxtral"]
+    TE -->|subprocess| CH["cohere_transcribe.py<br/>Silero VAD + Cohere on MLX"]
     DB -->|WAL mode| SQLite["whisper-notes.db"]
     MD -->|files| FS["~/Documents/Whisper Notes/"]
 ```
@@ -36,7 +34,7 @@ sequenceDiagram
     participant RecordingView
     participant AudioRecorder
     participant AppState
-    participant Engines
+    participant CohereService
     participant Database
     participant MarkdownSync
 
@@ -46,8 +44,8 @@ sequenceDiagram
     RecordingView->>AudioRecorder: stopRecording()
     AudioRecorder-->>RecordingView: audio URL
     RecordingView->>AppState: recordAndTranscribe()
-    AppState->>Engines: transcribe(audioURL)
-    Engines-->>AppState: transcribed text
+    AppState->>CohereService: transcribe(audioURL)
+    CohereService-->>AppState: transcribed text
     AppState->>Database: insertTranscription()
     AppState->>MarkdownSync: write(.md file)
     AppState-->>User: Show in list
@@ -60,16 +58,14 @@ sequenceDiagram
 | **AppState** | `AppState.swift` | Single source of truth. All data mutations go through here. Published properties drive SwiftUI updates. |
 | **Database** | `Database.swift` | Raw SQLite3 C API wrapper. WAL journal mode for concurrent reads. Foreign keys enforced. |
 | **MarkdownSync** | `MarkdownSync.swift` | One-way sync (app -> filesystem). Writes `.md` files with YAML frontmatter. Non-critical — DB is source of truth. |
-| **WhisperService** | `WhisperService.swift` | Runs `whisper-cli` as a subprocess via Foundation `Process`. Handles timeout and output parsing. |
-| **CohereService** | `CohereService.swift` | Runs the bundled Cohere backend script with the configured Python executable. |
-| **VoxtralService** | `VoxtralService.swift` | Wraps the vendored `Cvoxtral` streaming and batch transcription API. |
-| **AudioRecorder** | `AudioRecorder.swift` | AVAudioEngine input tap. Converts to 16kHz mono Float32, writes 16-bit WAV, exposes buffers for streaming. |
+| **CohereService** | `CohereService.swift` | Runs the bundled `cohere_transcribe.py` with the app venv Python. The script finds speech with Silero VAD and transcribes only that with Cohere Transcribe on MLX-Audio. |
+| **AudioRecorder** | `AudioRecorder.swift` | AVAudioEngine input tap. Converts to 16kHz mono Float32, writes 16-bit WAV. |
 | **ContentView** | `ContentView.swift` | Root 3-column NavigationSplitView. Hosts delete confirmation alerts and error alerts. |
 | **SidebarView** | `SidebarView.swift` | Left column: smart folders (All, Favorites, Recent, Uncategorized), user folders, tags. Drag-drop targets. |
 | **TranscriptionListView** | `TranscriptionListView.swift` | Middle column: filtered list with search bar. Draggable rows. Context menus. |
 | **TranscriptionDetailView** | `TranscriptionDetailView.swift` | Right column: title editor, content editor, metadata bar, tag management, export. Auto-saves on selection change. |
-| **RecordingView** | `RecordingView.swift` | Modal sheet for recording. Folder picker, language override, waveform animation, Voxtral streaming text. |
-| **SettingsView** | `SettingsView.swift` | Preferences window: engine selection, engine-specific setup, notes folder, language. |
+| **RecordingView** | `RecordingView.swift` | Modal sheet for recording. Folder picker, language override, waveform animation. |
+| **SettingsView** | `SettingsView.swift` | Preferences window: Cohere backend status and setup command, language, notes folder. |
 | **LanguageSetupView** | `LanguageSetupView.swift` | First-launch onboarding for language selection. |
 
 ## Database Schema
@@ -137,7 +133,7 @@ Views access shared state via `AppState` as `@EnvironmentObject`. View-scoped he
 
 ## Key Design Decisions
 
-1. **Local-first transcription** — Engine execution happens on the user's Mac. Optional model downloads and Python dependencies are configured explicitly in Settings.
+1. **Local-first transcription** — Transcription runs on the user's Mac. The setup command in Settings installs the Python dependencies; the model downloads on first use.
 
 2. **Raw SQLite3 over ORM** — Full control over queries, no abstraction overhead. WAL mode enables concurrent reads. Batch tag query (`fetchAllTranscriptionTags`) prevents N+1 problems.
 
@@ -151,6 +147,8 @@ Views access shared state via `AppState` as `@EnvironmentObject`. View-scoped he
 
 7. **Self-contained Cohere integration** — Cohere backend files are bundled as `WhisperNotesLib` resources. Product code must not depend on the standalone prototype project.
 
+8. **One engine, with VAD** — Cohere Transcribe has the lowest Italian error rate among open models and runs fast on MLX, so whisper.cpp and Voxtral were removed. Cohere invents fluent text from silence or noise, so the backend always runs Silero VAD first. See `docs/chronicles/2026-12-06__cohere-mlx-single-engine.md`.
+
 ## File Layout
 
 ```
@@ -161,8 +159,6 @@ Sources/
     CohereService.swift
     Database.swift
     Models.swift
-    VoxtralService.swift
-    WhisperService.swift
     MarkdownSync.swift
     ColorExtension.swift
     ContentView.swift
@@ -173,7 +169,6 @@ Sources/
     SettingsView.swift
     LanguageSetupView.swift
     Resources/CohereBackend/
-  Cvoxtral/              # Vendored Voxtral C target
   WhisperNotesApp/       # Executable target (WhisperNotes)
     WhisperNotesApp.swift  # @main entry point
 Tests/

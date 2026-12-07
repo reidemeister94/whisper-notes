@@ -110,60 +110,8 @@ struct SupportedLanguage: Identifiable, Hashable {
         hasher.combine(code)
     }
 
-    /// All languages supported by Whisper (superset)
-    static let whisperLanguages: [SupportedLanguage] = [
-        SupportedLanguage(code: "auto", name: "Auto-detect"),
-        SupportedLanguage(code: "en", name: "English"),
-        SupportedLanguage(code: "it", name: "Italian"),
-        SupportedLanguage(code: "es", name: "Spanish"),
-        SupportedLanguage(code: "fr", name: "French"),
-        SupportedLanguage(code: "de", name: "German"),
-        SupportedLanguage(code: "pt", name: "Portuguese"),
-        SupportedLanguage(code: "nl", name: "Dutch"),
-        SupportedLanguage(code: "ru", name: "Russian"),
-        SupportedLanguage(code: "zh", name: "Chinese"),
-        SupportedLanguage(code: "ja", name: "Japanese"),
-        SupportedLanguage(code: "ko", name: "Korean"),
-        SupportedLanguage(code: "ar", name: "Arabic"),
-        SupportedLanguage(code: "hi", name: "Hindi"),
-        SupportedLanguage(code: "tr", name: "Turkish"),
-        SupportedLanguage(code: "pl", name: "Polish"),
-        SupportedLanguage(code: "sv", name: "Swedish"),
-        SupportedLanguage(code: "da", name: "Danish"),
-        SupportedLanguage(code: "fi", name: "Finnish"),
-        SupportedLanguage(code: "no", name: "Norwegian"),
-        SupportedLanguage(code: "uk", name: "Ukrainian"),
-        SupportedLanguage(code: "el", name: "Greek"),
-        SupportedLanguage(code: "cs", name: "Czech"),
-        SupportedLanguage(code: "ro", name: "Romanian"),
-        SupportedLanguage(code: "hu", name: "Hungarian"),
-        SupportedLanguage(code: "ca", name: "Catalan"),
-        SupportedLanguage(code: "he", name: "Hebrew"),
-        SupportedLanguage(code: "id", name: "Indonesian"),
-        SupportedLanguage(code: "vi", name: "Vietnamese"),
-        SupportedLanguage(code: "th", name: "Thai"),
-    ]
-
-    /// Languages supported by Voxtral Mini 4B Realtime (13 + auto)
-    static let voxtralLanguages: [SupportedLanguage] = [
-        SupportedLanguage(code: "auto", name: "Auto-detect"),
-        SupportedLanguage(code: "ar", name: "Arabic"),
-        SupportedLanguage(code: "de", name: "German"),
-        SupportedLanguage(code: "en", name: "English"),
-        SupportedLanguage(code: "es", name: "Spanish"),
-        SupportedLanguage(code: "fr", name: "French"),
-        SupportedLanguage(code: "hi", name: "Hindi"),
-        SupportedLanguage(code: "it", name: "Italian"),
-        SupportedLanguage(code: "ja", name: "Japanese"),
-        SupportedLanguage(code: "ko", name: "Korean"),
-        SupportedLanguage(code: "nl", name: "Dutch"),
-        SupportedLanguage(code: "pt", name: "Portuguese"),
-        SupportedLanguage(code: "ru", name: "Russian"),
-        SupportedLanguage(code: "zh", name: "Chinese"),
-    ]
-
     /// Languages supported by Cohere Transcribe 03-2026.
-    static let cohereLanguages: [SupportedLanguage] = [
+    static let all: [SupportedLanguage] = [
         SupportedLanguage(code: "auto", name: "Italian default"),
         SupportedLanguage(code: "ar", name: "Arabic"),
         SupportedLanguage(code: "de", name: "German"),
@@ -181,21 +129,7 @@ struct SupportedLanguage: Identifiable, Hashable {
         SupportedLanguage(code: "zh", name: "Chinese"),
     ]
 
-    /// Returns languages for the given engine
-    static func all(for engine: TranscriptionEngine) -> [SupportedLanguage] {
-        switch engine {
-        case .cohere: cohereLanguages
-        case .whisper: whisperLanguages
-        case .voxtral: voxtralLanguages
-        }
-    }
-
-    /// Legacy accessor — returns Whisper languages (superset)
-    static var all: [SupportedLanguage] {
-        whisperLanguages
-    }
-
     static func named(_ code: String) -> SupportedLanguage? {
-        whisperLanguages.first { $0.code == code }
+        all.first { $0.code == code }
     }
 }

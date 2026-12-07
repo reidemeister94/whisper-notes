@@ -18,7 +18,7 @@ Record, transcribe, and organize — entirely on your Mac. No uploads, no subscr
   <img src="docs/images/hero.png" alt="WhisperNotes main window" width="720"/>
 </p>
 
-A native Swift/SwiftUI app that turns audio into searchable, organized notes using local transcription engines — [whisper.cpp](https://github.com/ggerganov/whisper.cpp), Cohere Transcribe, and Voxtral. No Electron, no web views, no cloud.
+A native Swift/SwiftUI app that turns audio into searchable, organized notes with [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026), running locally on Apple Silicon through MLX. No Electron, no web views, no cloud.
 
 ---
 
@@ -35,10 +35,11 @@ Most transcription tools send your audio to someone else's server. WhisperNotes 
 
 ## Features
 
-- **Three local engines** — whisper.cpp (default), Cohere Transcribe 03-2026, and Voxtral Realtime 4B (streaming preview). Switch anytime in Settings.
-- **One-click recording** — Animated recording indicator and a running timer; with Voxtral, text streams in live as you speak.
+- **Accurate local transcription** — Cohere Transcribe 03-2026 on MLX. On the Hugging Face Open ASR Leaderboard (December 2026) it has the lowest Italian word error rate among open models: 2.99%.
+- **No invented text** — A voice activity detector (Silero) passes only speech to the model, so silence and steady background noise do not turn into words. Voices from a TV or radio still do.
+- **One-click recording** — Animated recording indicator and a running timer; the text arrives a few seconds after you stop.
 - **Guided first launch** — A welcome screen and language setup get you recording in minutes.
-- **Per-recording language** — Set a default or override it per recording. Each engine offers only the languages it supports.
+- **Per-recording language** — Set a default or override it per recording. Cohere supports 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese.
 - **Organize everything** — Custom folders, color-coded tags, favorites, full-text search, and drag-and-drop between folders.
 - **Smart folders** — All, Favorites, Recent (last 7 days), and Uncategorized — always up to date.
 - **Edit in place** — Change titles and transcription text inline, with autosave.
@@ -55,19 +56,7 @@ Most transcription tools send your audio to someone else's server. WhisperNotes 
 
 ## Quick Start
 
-### 1. Install whisper.cpp (default engine)
-
-```bash
-git clone https://github.com/ggerganov/whisper.cpp.git
-cd whisper.cpp
-cmake -B build
-cmake --build build --config Release
-
-# Download a model (large-v3-turbo recommended)
-./models/download-ggml-model.sh large-v3-turbo
-```
-
-### 2. Build WhisperNotes
+### 1. Build WhisperNotes
 
 ```bash
 git clone https://github.com/reidemeister94/whisper-notes.git
@@ -80,20 +69,16 @@ cp -r WhisperNotes.app /Applications/
 
 > **First launch:** Right-click the app → **Open** to bypass Gatekeeper (the build is unsigned).
 
-### 3. Configure
+### 2. Set up the transcription backend
 
-Open **Settings** (`⌘,`) and pick an engine. For the default Whisper engine, point WhisperNotes to your `whisper-cli` binary and model file — green indicators confirm valid paths.
+Open **Settings** (`⌘,`) and run the setup command shown there, once. It uses `uv` to install MLX-Audio into `~/Library/Application Support/WhisperNotes/CohereBackend/venv`. The model (about 4 GB) downloads from Hugging Face on the first transcription; it is gated, so accept its terms on Hugging Face and run `hf auth login` once.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| Engine | Transcription backend | Whisper (whisper.cpp) |
-| whisper-cli path | Path to the `whisper-cli` binary | `~/Documents/whisper.cpp/build/bin/whisper-cli` |
-| Model path | Path to the GGML model file | `~/Documents/whisper.cpp/models/ggml-large-v3-turbo.bin` |
-| Cohere Python | Python used by the bundled Cohere backend | App Support venv, or your own Python |
-| Voxtral model directory | Directory with the Voxtral model files | `~/Models/voxtral-mini-4b` |
+| Transcription language | Language passed to Cohere, which does not detect it | Italian |
 | Notes folder | Where Markdown files are saved | `~/Documents/Whisper Notes/` |
 
-**Cohere Transcribe:** Select it in Settings and run the setup command shown there. It installs dependencies into `~/Library/Application Support/WhisperNotes/CohereBackend/venv`; the model downloads from Hugging Face on first use.
+On a MacBook Pro M4 Pro, a 4-minute Italian memo transcribes in about 5.2 s with about 4.3 GB of memory.
 
 ---
 
@@ -102,19 +87,18 @@ Open **Settings** (`⌘,`) and pick an engine. For the default Whisper engine, p
 - **macOS 14.0+** (Sonoma)
 - **Apple Silicon** (M1/M2/M3/M4)
 - **Xcode 15+** (to build from source)
-- **Cohere Transcribe (optional):** Python 3.11+, `ffmpeg`, and Hugging Face access to `CohereLabs/cohere-transcribe-03-2026`
-- **Voxtral (optional):** a local Voxtral Mini 4B Realtime model directory
+- **[uv](https://docs.astral.sh/uv/)** and Hugging Face access to `CohereLabs/cohere-transcribe-03-2026`
 
 ---
 
 ## Architecture
 
-Native SwiftUI shell; transcription engines are local adapters configured from Settings.
+Native SwiftUI shell; transcription runs in a local Python subprocess.
 
 - **Single state object** — One `AppState` `ObservableObject` drives the app.
 - **SQLite + WAL** — Fast concurrent reads, reliable persistence, batch tag queries.
 - **Markdown sync** — Every save writes a `.md` with YAML frontmatter (SQLite is authoritative; sync is one-way, app → filesystem).
-- **Engine adapters** — whisper.cpp and Cohere run as local subprocesses; Voxtral streams through the vendored `Cvoxtral` C target.
+- **Transcription backend** — the bundled `cohere_transcribe.py` runs Cohere Transcribe with MLX-Audio in its own venv.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams and the database schema.
 
@@ -147,12 +131,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for code style and PR guidelines.
 
 | Problem | Fix |
 |---------|-----|
-| "whisper-cli not found" | Check the path in Settings and confirm whisper.cpp is built. |
-| "Model not found" | Verify the model path in Settings; re-download if corrupted. |
-| Transcription timeout | Large files may exceed the 300s default — check model file integrity. |
+| "Python executable not found" | Settings → run the setup command. |
+| Transcription timeout | The backend stops after 900 s. A 4-minute memo takes about 5.2 s, so check that the model downloaded. |
+| Empty note after recording | The voice detector found no speech: check the microphone input level. |
 | No audio input | Grant microphone access in System Settings → Privacy & Security → Microphone. |
 | App won't open | Right-click → **Open** on first launch to bypass Gatekeeper. |
-| Cohere Python not found | Settings → Cohere Transcribe → run the setup command, then click "Use app venv". |
 | Cohere model access error | Accept the model terms on Hugging Face and run `hf auth login`. |
 
 ---
@@ -167,7 +150,5 @@ MIT — see [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-- [whisper.cpp](https://github.com/ggerganov/whisper.cpp) by Georgi Gerganov
-- [OpenAI Whisper](https://github.com/openai/whisper) — the original speech recognition model
 - [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026)
-- [Voxtral](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602)
+- [MLX-Audio](https://github.com/Blaizzy/mlx-audio) and [Silero VAD](https://github.com/snakers4/silero-vad)

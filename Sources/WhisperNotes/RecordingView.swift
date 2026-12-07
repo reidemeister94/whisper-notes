@@ -9,15 +9,13 @@ struct RecordingView: View {
     @State private var newFolderName = ""
     @State private var languageOverride: String?
     @State private var errorMessage: String?
-    @State private var voxtralTokenStream: AsyncStream<String>?
-    @State private var tokenConsumerTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
     private let defaultLanguageSentinel = ""
 
     private var defaultLanguageName: String {
-        state.availableLanguages.first { $0.code == state.language }?.name ?? state.language
+        SupportedLanguage.all.first { $0.code == state.language }?.name ?? state.language
     }
 
     var body: some View {
@@ -106,7 +104,7 @@ struct RecordingView: View {
                         Text("Default (\(defaultLanguageName))")
                             .tag(defaultLanguageSentinel)
                         Divider()
-                        ForEach(state.availableLanguages) { lang in
+                        ForEach(SupportedLanguage.all) { lang in
                             Text("\(lang.name) (\(lang.code))").tag(lang.code)
                         }
                     }
@@ -118,31 +116,13 @@ struct RecordingView: View {
             Spacer()
 
             // Recording area
-            if state.isTranscribing, !state.selectedEngine.supportsStreaming {
+            if state.isTranscribing {
                 transcribingView
             } else {
                 recordingControls
             }
 
-            // Live transcription text (Voxtral streaming)
-            if state.isStreamingTranscription, !state.streamingText.isEmpty {
-                liveTranscriptionView
-            }
-
             Spacer()
-
-            // Voxtral loading status
-            if state.selectedEngine == .voxtral, state.isVoxtralLoading {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Loading Voxtral model...")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 4)
-            }
 
             // Errors
             if recorder.permissionDenied {
@@ -162,14 +142,11 @@ struct RecordingView: View {
                     .padding(.bottom, 8)
             }
         }
-        .frame(width: 420, height: state.selectedEngine.supportsStreaming ? 620 : 520)
+        .frame(width: 420, height: 520)
         .onAppear {
             let df = DateFormatter()
             df.dateFormat = "yyyy-MM-dd HH:mm"
             title = "Recording \(df.string(from: Date()))"
-        }
-        .onDisappear {
-            tokenConsumerTask?.cancel()
         }
     }
 
@@ -240,34 +217,6 @@ struct RecordingView: View {
         }
     }
 
-    private var liveTranscriptionView: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Circle()
-                    .fill(.green)
-                    .frame(width: 8, height: 8)
-                Text("Live Transcription")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Text(state.streamingText)
-                        .font(.body)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24)
-                        .id("streamingText")
-                }
-                .frame(maxHeight: 120)
-                .onChange(of: state.streamingText) { _, _ in
-                    proxy.scrollTo("streamingText", anchor: .bottom)
-                }
-            }
-        }
-    }
-
     private func commitPendingFolderCreation() {
         guard isCreatingFolder, !newFolderName.isEmpty else { return }
         let folder = state.createFolder(name: newFolderName)
@@ -276,57 +225,17 @@ struct RecordingView: View {
         isCreatingFolder = false
     }
 
-    private func startRecording() {
-        if state.selectedEngine == .voxtral {
-            guard state.isVoxtralReady else {
-                errorMessage = state.isVoxtralLoading
-                    ? "Voxtral model is still loading, please wait..."
-                    : "Voxtral model not loaded. Check Settings."
-                return
-            }
-
-            // Start streaming for live preview (model already loaded)
-            do {
-                let service = try state.startVoxtralStreaming()
-                let tokenStream = try service.startStreaming()
-                voxtralTokenStream = tokenStream
-
-                recorder.onAudioBuffer = { buffer in
-                    service.feedAudio(buffer)
-                }
-
-                tokenConsumerTask = Task {
-                    for await token in tokenStream {
-                        await MainActor.run {
-                            state.appendStreamingToken(token)
-                        }
-                    }
-                }
-            } catch {
-                errorMessage = "Voxtral streaming failed: \(error.localizedDescription)"
-                return
-            }
-        }
-
-        recorder.startRecording()
-    }
-
     private func toggleRecording() {
         if recorder.isRecording {
             stopAndTranscribe()
         } else {
             commitPendingFolderCreation()
-            startRecording()
+            recorder.startRecording()
         }
     }
 
     private func stopAndTranscribe() {
         commitPendingFolderCreation()
-
-        // Stop audio capture first
-        tokenConsumerTask?.cancel()
-        tokenConsumerTask = nil
-        recorder.onAudioBuffer = nil
 
         guard let audioURL = recorder.stopRecording() else {
             errorMessage = "No audio recorded"

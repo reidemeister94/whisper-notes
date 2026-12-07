@@ -57,7 +57,7 @@ struct WelcomeView: View {
                     icon: "mic.fill",
                     iconColor: .red,
                     title: "Record & Transcribe",
-                    description: "Capture audio and get instant transcriptions powered by Whisper AI."
+                    description: "Capture audio and get transcriptions that stay on your Mac."
                 )
 
                 WelcomeFeatureRow(

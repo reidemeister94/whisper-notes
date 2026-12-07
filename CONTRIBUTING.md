@@ -69,7 +69,7 @@ Here are some areas where help is welcome:
 
 - **Intel Mac support** — currently builds for arm64 only
 - **Localization** — UI strings for additional languages beyond English
-- **Tests** — unit tests for `Database`, `MarkdownSync`, `WhisperService`, `CohereService`, and `VoxtralService`
+- **Tests** — unit tests for `Database`, `MarkdownSync`, `CohereService`, and the smoke-test phrase check
 - **Audio playback** — playing back recorded audio from the detail view
 - **Import** — importing existing audio files for transcription
 

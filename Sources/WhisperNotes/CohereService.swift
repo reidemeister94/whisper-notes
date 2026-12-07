@@ -1,7 +1,7 @@
 import Foundation
 
 struct CohereService {
-    var pythonPath: String
+    var pythonPath = Self.pythonPath(environment: ProcessInfo.processInfo.environment)
     var backendScriptURL: URL = Self.defaultBackendScriptURL
     var language = "it"
     var timeoutSeconds: TimeInterval = 900
@@ -20,17 +20,10 @@ struct CohereService {
             .path
     }
 
-    static var defaultPythonPath: String {
-        let candidates = [
-            applicationSupportPythonPath,
-            "/opt/anaconda3/envs/whisper/bin/python",
-            "/opt/miniconda3/envs/whisper/bin/python",
-            "/opt/homebrew/bin/python3",
-            "/usr/local/bin/python3",
-            "/usr/bin/python3",
-        ]
-        return candidates.first { FileManager.default.fileExists(atPath: $0) }
-            ?? "/usr/bin/python3"
+    /// The app venv created by the setup script. `WHISPER_NOTES_COHERE_PYTHON` overrides it
+    /// for the recording smoke test.
+    static func pythonPath(environment: [String: String]) -> String {
+        environment["WHISPER_NOTES_COHERE_PYTHON"] ?? applicationSupportPythonPath
     }
 
     static var bundledBackendDirectoryURL: URL? {
@@ -62,19 +55,17 @@ struct CohereService {
     }
 
     func transcribe(audioURL: URL) async throws -> String {
-        let resolvedPythonPath = pythonPath.isEmpty ? Self.defaultPythonPath : pythonPath
-
         guard FileManager.default.fileExists(atPath: backendScriptURL.path) else {
             throw CohereError.backendNotFound(backendScriptURL.path)
         }
-        guard FileManager.default.fileExists(atPath: resolvedPythonPath) else {
-            throw CohereError.pythonNotFound(resolvedPythonPath)
+        guard FileManager.default.fileExists(atPath: pythonPath) else {
+            throw CohereError.pythonNotFound(pythonPath)
         }
 
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: resolvedPythonPath)
+                process.executableURL = URL(fileURLWithPath: pythonPath)
                 process.arguments = arguments(audioURL: audioURL)
                 process.environment = Self.processEnvironment()
 
@@ -87,7 +78,9 @@ struct CohereService {
                     try process.run()
 
                     let timeout = DispatchWorkItem {
-                        if process.isRunning { process.terminate() }
+                        if process.isRunning {
+                            process.terminate()
+                        }
                     }
                     DispatchQueue.global().asyncAfter(deadline: .now() + timeoutSeconds, execute: timeout)
 
@@ -122,22 +115,11 @@ struct CohereService {
 
     private static func processEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
-        let fallbackPath = [
-            applicationSupportBackendDirectory.appendingPathComponent("venv/bin").path,
-            "/opt/anaconda3/envs/whisper/bin",
-            "/opt/miniconda3/envs/whisper/bin",
-            "/opt/anaconda3/bin",
-            "/opt/anaconda3/condabin",
-            "/opt/miniconda3/bin",
-            "/opt/miniconda3/condabin",
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            "/usr/bin",
-            "/bin",
-        ].joined(separator: ":")
-        let currentPath = env["PATH"] ?? ""
-        env["PATH"] = currentPath.isEmpty ? fallbackPath : "\(fallbackPath):\(currentPath)"
         env["PYTHONUNBUFFERED"] = "1"
+        // stdout is read to the end before stderr. The first run downloads about 4 GB, and its
+        // progress bars could fill the 64 KB stderr pipe and block the backend until the timeout.
+        env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+        env["TQDM_DISABLE"] = "1"
         return env
     }
 

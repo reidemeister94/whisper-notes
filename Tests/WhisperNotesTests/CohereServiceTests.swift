@@ -2,8 +2,19 @@ import XCTest
 @testable import WhisperNotesLib
 
 final class CohereServiceTests: XCTestCase {
-    func testDefaultPythonPathIsAbsolute() {
-        XCTAssertTrue(CohereService.defaultPythonPath.hasPrefix("/"))
+    func testPythonPathIsTheAppVenvByDefault() {
+        XCTAssertEqual(
+            CohereService.pythonPath(environment: [:]),
+            CohereService.applicationSupportPythonPath
+        )
+        XCTAssertTrue(CohereService.applicationSupportPythonPath.hasSuffix("CohereBackend/venv/bin/python"))
+    }
+
+    func testPythonPathEnvironmentOverride() {
+        XCTAssertEqual(
+            CohereService.pythonPath(environment: ["WHISPER_NOTES_COHERE_PYTHON": "/custom/python"]),
+            "/custom/python"
+        )
     }
 
     func testBundledBackendScriptPathPointsToCohereBackend() {

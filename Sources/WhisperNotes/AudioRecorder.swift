@@ -7,9 +7,6 @@ final class AudioRecorder: NSObject, ObservableObject {
     @Published var elapsedTime: TimeInterval = 0
     @Published var permissionDenied = false
 
-    /// Called on each audio buffer during recording (for real-time streaming).
-    var onAudioBuffer: ((AVAudioPCMBuffer) -> Void)?
-
     private var engine: AVAudioEngine?
     private var audioFile: AVAudioFile?
     private var timer: Timer?
@@ -135,7 +132,6 @@ final class AudioRecorder: NSObject, ObservableObject {
             }
 
             try? audioFile?.write(from: convertedBuffer)
-            onAudioBuffer?(convertedBuffer)
         }
     }
 

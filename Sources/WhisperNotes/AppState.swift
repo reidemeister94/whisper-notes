@@ -1,32 +1,6 @@
 import Foundation
 import SwiftUI
 
-enum TranscriptionEngine: String, CaseIterable {
-    case whisper
-    case cohere
-    case voxtral
-
-    var displayName: String {
-        switch self {
-        case .cohere: "Cohere Transcribe 03-2026"
-        case .whisper: "Whisper (whisper.cpp)"
-        case .voxtral: "Voxtral Realtime 4B"
-        }
-    }
-
-    var settingsDescription: String {
-        switch self {
-        case .cohere: "Highest-quality local transcription backend for Italian speech."
-        case .whisper: "Classic local whisper.cpp transcription."
-        case .voxtral: "Realtime preview with final batch transcription."
-        }
-    }
-
-    var supportsStreaming: Bool {
-        self == .voxtral
-    }
-}
-
 @MainActor
 public final class AppState: ObservableObject {
     // Data
@@ -43,10 +17,6 @@ public final class AppState: ObservableObject {
     @Published public var showRecording = false
     @Published var isTranscribing = false
 
-    // Streaming transcription (Voxtral real-time)
-    @Published var streamingText = ""
-    @Published var isStreamingTranscription = false
-
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var transcriptionToDelete: Transcription?
     @Published var folderToDelete: Folder?
@@ -57,20 +27,6 @@ public final class AppState: ObservableObject {
     /// Search focus trigger (increment to focus; avoids reset race condition)
     @Published public var searchFocusTrigger = 0
 
-    /// Engine selection
-    @Published var selectedEngine: TranscriptionEngine
-
-    // Whisper settings
-    @Published var whisperPath: String
-    @Published var modelPath: String
-
-    /// Cohere settings
-    @Published var coherePythonPath: String
-
-    // Voxtral settings
-    @Published var voxtralModelDir: String
-    @Published var voxtralDelay: Int
-
     // Common settings
     @Published var notesPath: String
     @Published public var language: String
@@ -79,59 +35,29 @@ public final class AppState: ObservableObject {
     let db: Database
     var mdSync: MarkdownSync
 
-    /// Voxtral engine (pre-loaded at app start for instant recording).
-    /// Internal (not private) so the recording flow in `AppState+Transcription.swift` can reach it.
-    var voxtralService: VoxtralService?
-    @Published var isVoxtralLoading = false
-    @Published var isVoxtralReady = false
-
     public init() {
         let defaults = UserDefaults.standard
-        whisperPath = defaults.string(forKey: "whisperPath") ?? WhisperService.defaultWhisperPath
-        modelPath = defaults.string(forKey: "modelPath") ?? WhisperService.defaultModelPath
-        coherePythonPath = defaults.string(forKey: "coherePythonPath")
-            ?? CohereService.defaultPythonPath
         language = defaults.string(forKey: "language") ?? "auto"
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
 
-        // Engine selection
-        let engineRaw = defaults.string(forKey: "selectedEngine") ?? "whisper"
-        selectedEngine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
-
-        // Voxtral settings
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        voxtralModelDir = defaults.string(forKey: "voxtralModelDir") ?? "\(home)/Models/voxtral-mini-4b"
-        let savedDelay = defaults.integer(forKey: "voxtralDelay")
-        voxtralDelay = savedDelay == 0 ? 480 : savedDelay
-
         let notes = defaults.string(forKey: "notesPath") ?? "\(home)/Documents/Whisper Notes"
         notesPath = notes
         db = Database()
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notes))
 
-        // Migrate language if not supported by currently selected engine
+        // A language saved for a removed engine may be one that Cohere does not support.
         migrateLanguageIfNeeded()
 
         reload()
-
-        // Pre-load Voxtral model in background if selected
-        if selectedEngine == .voxtral {
-            preloadVoxtralModel()
-        }
     }
 
     init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true) {
         self.db = db
         self.mdSync = mdSync
-        whisperPath = WhisperService.defaultWhisperPath
-        modelPath = WhisperService.defaultModelPath
-        coherePythonPath = CohereService.defaultPythonPath
         notesPath = mdSync.baseURL.path
         language = "auto"
         self.hasCompletedSetup = hasCompletedSetup
-        selectedEngine = .whisper
-        voxtralModelDir = ""
-        voxtralDelay = 480
         reload()
     }
 
@@ -143,14 +69,8 @@ public final class AppState: ObservableObject {
 
     func saveSettings() {
         let defaults = UserDefaults.standard
-        defaults.set(whisperPath, forKey: "whisperPath")
-        defaults.set(modelPath, forKey: "modelPath")
-        defaults.set(coherePythonPath, forKey: "coherePythonPath")
         defaults.set(notesPath, forKey: "notesPath")
         defaults.set(language, forKey: "language")
-        defaults.set(selectedEngine.rawValue, forKey: "selectedEngine")
-        defaults.set(voxtralModelDir, forKey: "voxtralModelDir")
-        defaults.set(voxtralDelay, forKey: "voxtralDelay")
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notesPath))
     }
 
@@ -160,14 +80,8 @@ public final class AppState: ObservableObject {
         saveSettings()
     }
 
-    /// Languages available for the currently selected engine
-    var availableLanguages: [SupportedLanguage] {
-        SupportedLanguage.all(for: selectedEngine)
-    }
-
     private func migrateLanguageIfNeeded() {
-        let available = SupportedLanguage.all(for: selectedEngine)
-        if !available.contains(where: { $0.code == language }) {
+        if SupportedLanguage.named(language) == nil {
             language = "auto"
         }
     }
@@ -244,7 +158,9 @@ public final class AppState: ObservableObject {
         let folderName = folders.first { $0.id == t.folderId }?.name
         mdSync.delete(t, folderName: folderName)
         db.deleteTranscription(t.id)
-        if selectedTranscription?.id == t.id { selectedTranscription = nil }
+        if selectedTranscription?.id == t.id {
+            selectedTranscription = nil
+        }
         reload()
     }
 
@@ -283,7 +199,9 @@ public final class AppState: ObservableObject {
     func deleteFolder(_ folder: Folder) {
         mdSync.deleteFolderDir(folder.name)
         db.deleteFolder(folder.id)
-        if sidebarSelection == .folder(folder.id) { sidebarSelection = .all }
+        if sidebarSelection == .folder(folder.id) {
+            sidebarSelection = .all
+        }
         reload()
     }
 
@@ -301,7 +219,9 @@ public final class AppState: ObservableObject {
 
     func deleteTag(_ tag: Tag) {
         db.deleteTag(tag.id)
-        if sidebarSelection == .tag(tag.id) { sidebarSelection = .all }
+        if sidebarSelection == .tag(tag.id) {
+            sidebarSelection = .all
+        }
         reload()
     }
 

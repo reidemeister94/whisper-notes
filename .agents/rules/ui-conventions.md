@@ -30,8 +30,7 @@ Drag-and-drop:
 Recording UI:
 - The main record control uses a stable `ZStack` with tap handling on the whole control; keep the large hit target when changing styling.
 - Before starting/stopping, commit pending new-folder text so clicking the record button does not lose folder creation.
-- Voxtral streaming text appears while recording; Cohere/Whisper transcribe after stop.
+- Transcription starts after stop; the sheet shows a progress view until the note is created.
 
 Settings UI:
-- Engine names come from `TranscriptionEngine.displayName`; descriptions come from `settingsDescription`.
-- Adding an engine requires updating `TranscriptionEngine`, `SupportedLanguage.all(for:)`, the Settings section, and the `recordAndTranscribe` switch.
+- Settings shows whether the bundled script and the venv Python exist, and the setup command with a Copy button.

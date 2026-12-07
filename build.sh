@@ -37,13 +37,18 @@ cp -R "${RESOURCE_BUNDLE}" "${CONTENTS}/Resources/"
 for f in \
     "${CONTENTS}/MacOS/${APP_NAME}" \
     "${CONTENTS}/Info.plist" \
-    "${CONTENTS}/Resources/AppIcon.icns" \
-    "${CONTENTS}/Resources/${APP_NAME}_WhisperNotesLib.bundle/CohereBackend/cohere_transcribe.py"; do
+    "${CONTENTS}/Resources/AppIcon.icns"; do
     if [ ! -f "$f" ]; then
         echo "Error: Missing bundle file: $f"
         exit 1
     fi
 done
+
+# Swift 6.4 puts bundle resources under Contents/Resources; older toolchains put them at the bundle root.
+if [ -z "$(find "${CONTENTS}/Resources/${APP_NAME}_WhisperNotesLib.bundle" -path '*/CohereBackend/cohere_transcribe.py' -print -quit)" ]; then
+    echo "Error: Missing CohereBackend/cohere_transcribe.py in the resource bundle"
+    exit 1
+fi
 
 echo "Signing ad-hoc..."
 codesign --force --deep --sign - "${APP_BUNDLE}"

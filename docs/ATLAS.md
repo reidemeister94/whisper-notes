@@ -11,11 +11,14 @@
 | 0004 | 2026-02-22 | Fix: sidebar folder not appearing after creation | active | — |
 | 0005 | 2026-02-22 | First-launch welcome dialog (Apple-style) | active | — |
 | 0006 | 2026-07-06 | Cohere Transcribe engine & recording smoke test | active | — |
+| 0007 | 2026-07-06 | AppState lint split & strict pre-commit | active | — |
+| — | 2026-12-06 | [Cohere on MLX as the only engine, with Silero VAD](chronicles/2026-12-06__cohere-mlx-single-engine.md) | active | supersedes engine choice in 0006 |
 
 ## Plans
 | # | Date | Title | Status | WHY |
 |---|------|-------|--------|-----|
-| 0001 | 2026-04-06 | Voxtral realtime STT migration (implementation) | active (In Progress, Phase 3) | 0001 research |
-| 0001 | 2026-04-06 | Voxtral realtime STT (research) | active | — |
+| 0001 | 2026-04-06 | [Voxtral realtime STT migration (implementation)](plans/archive/0001__2026-04-06__implementation_plan__voxtral-realtime-stt.md) | dropped 2026-12-06, archived | 0001 research |
+| — | 2026-12-06 | [Cohere on MLX as the only engine](plans/2026-12-06__cohere-mlx-single-engine.md) | active | 2026-12-06 chronicle |
+| 0001 | 2026-04-06 | [Voxtral realtime STT (research)](plans/archive/0001__research.md) | archived | — |
 
 > ⚠️ Duplicate `0001` prefix in `docs/plans/` (research + implementation are a deliberate pair). Not renumbered by `--clean`; run `/resolve-merge` if a unique sequence is wanted.

@@ -29,7 +29,7 @@ If applicable, add screenshots to help explain your problem.
 - **macOS version**: (e.g., 14.2 Sonoma)
 - **Mac model**: (e.g., MacBook Pro M2)
 - **WhisperNotes version**: (e.g., v1.0.0)
-- **whisper.cpp version**: (if relevant)
+- **MLX-Audio version**: (if relevant, from `~/Library/Application Support/WhisperNotes/CohereBackend/venv`)
 
 ## Console output
 

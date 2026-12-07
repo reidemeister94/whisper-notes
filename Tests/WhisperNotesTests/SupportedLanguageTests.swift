@@ -52,20 +52,14 @@ final class SupportedLanguageTests: XCTestCase {
         XCTAssertEqual(set.count, 2)
     }
 
-    func testAllHasReasonableCount() {
-        // 30 languages in the curated list
-        XCTAssertEqual(SupportedLanguage.all.count, 30)
+    func testAllIsTheCohereLanguageList() {
+        // Cohere Transcribe 03-2026 supports 14 languages; "auto" is the Italian default.
+        XCTAssertEqual(SupportedLanguage.all.count, 15)
+        XCTAssertFalse(SupportedLanguage.all.contains { $0.code == "ru" })
     }
 
-    func testCohereLanguagesContainItalian() {
-        let languages = SupportedLanguage.all(for: .cohere)
-        XCTAssertTrue(languages.contains { $0.code == "it" })
-    }
-
-    func testCohereAutoIsItalianDefault() {
-        let languages = SupportedLanguage.all(for: .cohere)
-        XCTAssertEqual(languages.first?.code, "auto")
-        XCTAssertEqual(languages.first?.name, "Italian default")
+    func testAutoIsItalianDefault() {
+        XCTAssertEqual(SupportedLanguage.all.first?.name, "Italian default")
     }
 
     func testEqualityUsesCodeOnly() {

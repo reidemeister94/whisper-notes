@@ -13,7 +13,7 @@ enum CohereRecordingSmokeTestError: LocalizedError {
     case transcriptionTimedOut
     case transcriptionFailed(String)
     case markdownMissing
-    case emptyTranscription(URL)
+    case phraseNotTranscribed(String)
 
     var errorDescription: String? {
         switch self {
@@ -29,8 +29,8 @@ enum CohereRecordingSmokeTestError: LocalizedError {
             "Cohere transcription failed: \(message)"
         case .markdownMissing:
             "No Markdown file was created for the smoke-test recording."
-        case let .emptyTranscription(url):
-            "The smoke-test Markdown file has an empty transcription: \(url.path)"
+        case let .phraseNotTranscribed(text):
+            "The transcription does not contain the spoken phrase. Is the microphone hearing the speakers? Got: \(text)"
         }
     }
 }
@@ -47,15 +47,10 @@ public enum CohereRecordingSmokeTest {
             ?? "Cohere Recording Smoke Test"
         let notesPath = env["WHISPER_NOTES_SMOKE_TEST_NOTES_PATH"] ?? appState.notesPath
 
-        appState.selectedEngine = .cohere
-        appState.language = "it"
-        appState.notesPath = notesPath
-        appState.coherePythonPath = env["WHISPER_NOTES_COHERE_PYTHON"]
-            ?? appState.coherePythonPath
-        appState.hasCompletedSetup = true
-        appState.saveSettings()
-
         let notesURL = URL(fileURLWithPath: notesPath, isDirectory: true)
+        // Only in memory: saving settings here once replaced the user's notes folder with a temp folder.
+        appState.mdSync = MarkdownSync(baseURL: notesURL)
+        appState.hasCompletedSetup = true
         try FileManager.default.createDirectory(at: notesURL, withIntermediateDirectories: true)
         let filesBefore = markdownFiles(in: notesURL)
 
@@ -97,13 +92,29 @@ public enum CohereRecordingSmokeTest {
         )
         printStage("markdown_created")
         let transcription = try extractTranscription(from: markdownURL)
-        guard !transcription.isEmpty else {
-            throw CohereRecordingSmokeTestError.emptyTranscription(markdownURL)
+        guard Self.transcription(transcription, matches: phrase) else {
+            throw CohereRecordingSmokeTestError.phraseNotTranscribed(transcription)
         }
         return CohereRecordingSmokeTestResult(
             markdownURL: markdownURL,
             transcription: transcription
         )
+    }
+
+    /// True when at least half of the phrase's longer words appear in the transcription.
+    /// Cohere can invent fluent text from a silent recording, so "not empty" proves nothing.
+    nonisolated static func transcription(_ text: String, matches phrase: String) -> Bool {
+        let heard = Set(words(in: text))
+        let expected = words(in: phrase).filter { $0.count >= 5 }
+        guard !expected.isEmpty else { return false }
+        let found = expected.filter { heard.contains($0) }.count
+        return found * 2 >= expected.count
+    }
+
+    private nonisolated static func words(in text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 
     private static func speak(_ phrase: String, voice: String?) async throws {
