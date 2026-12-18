@@ -71,8 +71,7 @@ public enum CohereRecordingSmokeTest {
         try await sleep(seconds: 1.0)
 
         printStage("recording_stop")
-        let duration = recorder.elapsedTime
-        guard let audioURL = recorder.stopRecording() else {
+        guard let recording = recorder.stopRecording() else {
             throw CohereRecordingSmokeTestError.recordedAudioMissing
         }
 
@@ -80,8 +79,8 @@ public enum CohereRecordingSmokeTest {
         appState.recordAndTranscribe(
             title: title,
             folderId: nil,
-            audioURL: audioURL,
-            duration: duration,
+            audioURL: recording.url,
+            duration: recording.duration,
             languageOverride: "it"
         )
 
