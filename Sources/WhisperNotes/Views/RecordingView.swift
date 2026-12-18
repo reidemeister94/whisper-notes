@@ -1,15 +1,14 @@
 import SwiftUI
 
+/// The sheet of a take. The take is already running when it opens (Record and Cmd+N start it); every take runs in
+/// `QuickCapture`, and the sheet only supplies its options, shows its state and offers Stop or Cancel.
 struct RecordingView: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var capture: LiveQuickCapture
     @StateObject private var options = TakeOptions()
+    @State private var confirmsDiscard = false
     @Environment(\.dismiss) private var dismiss
 
-    private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
-    private let defaultLanguageSentinel = ""
-
-    /// Every take runs in `QuickCapture`; the sheet supplies its options and shows its state.
     init(capture: LiveQuickCapture) {
         self.capture = capture
     }
@@ -18,99 +17,148 @@ struct RecordingView: View {
         capture.recorder
     }
 
-    private var defaultLanguageName: String {
-        SupportedLanguage.all.first { $0.code == state.language }?.name ?? state.language
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            header
-
-            if !state.backendStatus.isReady {
-                BackendNotReadyBanner(status: state.backendStatus)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 12)
-            }
-
-            VStack(spacing: 20) {
-                titleField
-                folderField
-                languageField
-            }
-            .padding(.horizontal, 24)
-
-            Spacer()
-
-            recordingControls
-
-            Spacer()
-
-            if let preview = capture.preview {
-                LivePreviewText(preview: preview)
-            }
-
-            if let problem = capture.problem {
-                Text(problem)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 8)
-            }
-        }
-        .frame(width: 420, height: 620)
-        // Esc and the close button do nothing while recording; Stop is the one way out, and it saves.
+        RecordingPanel(
+            take: TakeDisplay(
+                isRecording: recorder.isRecording,
+                elapsed: recorder.formatTime(recorder.elapsedTime),
+                level: recorder.level,
+                isQuiet: recorder.isQuiet,
+                isWaiting: recorder.isAwaitingPermission,
+                problem: capture.problem,
+                backend: state.backendStatus
+            ),
+            options: options,
+            preview: capture.preview,
+            onToggle: { capture.toggle() },
+            onCancel: cancel
+        )
+        // Esc and the window's close do nothing while recording: Stop saves, Cancel discards.
         .interactiveDismissDisabled(recorder.isRecording)
+        .confirmationDialog("Discard this recording?", isPresented: $confirmsDiscard) {
+            Button("Discard", role: .destructive) { discard() }
+            Button("Keep Recording", role: .cancel) {}
+        } message: {
+            Text("\(recorder.formatTime(recorder.elapsedTime)) of audio will be lost.")
+        }
         .onAppear { capture.showSheet(options) }
         .onDisappear { capture.sheetClosed(options) }
     }
 
-    private var header: some View {
-        HStack {
-            Text("New Recording")
-                .font(.headline)
-            Spacer()
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.tertiary)
+    /// A short take goes at once; a longer one asks first, as losing it costs more than a click.
+    private func cancel() {
+        if recorder.isRecording, recorder.elapsedTime >= 30 {
+            confirmsDiscard = true
+        } else {
+            discard()
+        }
+    }
+
+    private func discard() {
+        capture.discard()
+        dismiss()
+    }
+}
+
+/// What the sheet shows of the running take, so the panel renders without a microphone.
+struct TakeDisplay {
+    var isRecording: Bool
+    var elapsed: String
+    var level: Float
+    var isQuiet = false
+    var isWaiting = false
+    var problem: String?
+    var backend: BackendStatus = .ready
+}
+
+struct RecordingPanel: View {
+    @EnvironmentObject var state: AppState
+    let take: TakeDisplay
+    @ObservedObject var options: TakeOptions
+    let preview: LivePreview?
+    let onToggle: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !take.backend.isReady {
+                BackendNotReadyBanner(status: take.backend)
+                    .padding([.horizontal, .top], 20)
             }
-            .buttonStyle(.plain)
-            .disabled(recorder.isRecording)
-            .accessibilityLabel("Close")
+            meter
+                .padding(.top, 28)
+                .padding(.bottom, 16)
+            if let preview {
+                LivePreviewText(preview: preview)
+            }
+            TakeOptionsForm(options: options)
+            footer
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 20)
-        .padding(.bottom, 12)
+        .frame(width: 440)
     }
 
-    private var titleField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Title")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-            TextField("Enter a title...", text: $options.title)
-                .textFieldStyle(.roundedBorder)
+    private var meter: some View {
+        VStack(spacing: 10) {
+            Text(take.elapsed)
+                .font(.system(size: 44, weight: .light).monospacedDigit())
+                .foregroundStyle(take.isRecording ? .primary : .tertiary)
+            LevelMeter(level: take.isRecording ? take.level : 0)
+            Text(hint)
+                .font(.callout)
+                .foregroundStyle(take.problem == nil ? .secondary : Color.red)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
         }
     }
 
-    private var folderField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Folder")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+    private var hint: String {
+        if let problem = take.problem { return problem }
+        if take.isWaiting { return "Allow the microphone to start recording." }
+        if take.isQuiet { return "No sound detected. Check the input in System Settings > Sound." }
+        return take.isRecording ? "Recording. Speak naturally." : "Ready to record."
+    }
 
-            if options.newFolderName != nil {
+    private var footer: some View {
+        HStack {
+            Button("Cancel", role: .cancel, action: onCancel)
+                .keyboardShortcut(.cancelAction)
+            Spacer()
+            Button(action: onToggle) {
+                Label(take.isRecording ? "Stop and Save" : "Record", systemImage: take.isRecording ? "stop.fill" : "mic.fill")
+                    .padding(.horizontal, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.large)
+            .disabled(take.isWaiting)
+        }
+        .padding(20)
+    }
+}
+
+/// Title, folder and language of the take; read when it is saved, so changes made while recording count.
+private struct TakeOptionsForm: View {
+    @EnvironmentObject var state: AppState
+    @ObservedObject var options: TakeOptions
+
+    // swiftlint:disable:next force_unwrapping
+    private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+    private let defaultLanguageSentinel = ""
+
+    /// "auto" is Italian for the model, so the default reads as the language it really is.
+    private var defaultLanguageName: String {
+        let code = CohereBackend.backendLanguage(state.language)
+        return SupportedLanguage.named(code)?.name ?? code
+    }
+
+    var body: some View {
+        Form {
+            TextField("Title", text: $options.title)
+            if let name = options.newFolderName {
                 HStack {
-                    TextField("New folder name...", text: Binding(
-                        get: { options.newFolderName ?? "" },
-                        set: { options.newFolderName = $0 }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit {
-                        options.commitNewFolder(in: state)
-                    }
+                    TextField("New folder", text: Binding(get: { name }, set: { options.newFolderName = $0 }))
+                        .onSubmit { options.commitNewFolder(in: state) }
                     Button("Cancel") {
                         options.newFolderName = nil
                         options.folderId = nil
@@ -119,15 +167,13 @@ struct RecordingView: View {
                 }
             } else {
                 Picker("Folder", selection: $options.folderId) {
-                    Text("No Folder").tag(nil as UUID?)
+                    Text("Uncategorized").tag(nil as UUID?)
                     ForEach(state.folders) { folder in
                         Text(folder.name).tag(folder.id as UUID?)
                     }
                     Divider()
-                    Label("New Folder...", systemImage: "folder.badge.plus")
-                        .tag(newFolderSentinel as UUID?)
+                    Text("New Folder\u{2026}").tag(newFolderSentinel as UUID?)
                 }
-                .labelsHidden()
                 .onChange(of: options.folderId) { _, newValue in
                     if newValue == newFolderSentinel {
                         options.folderId = nil
@@ -135,82 +181,20 @@ struct RecordingView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var languageField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Language")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-
             Picker("Language", selection: Binding(
                 get: { options.language ?? defaultLanguageSentinel },
                 set: { options.language = $0 == defaultLanguageSentinel ? nil : $0 }
             )) {
-                Text("Default (\(defaultLanguageName))")
-                    .tag(defaultLanguageSentinel)
+                Text("Default (\(defaultLanguageName))").tag(defaultLanguageSentinel)
                 Divider()
-                ForEach(SupportedLanguage.all) { lang in
-                    Text("\(lang.name) (\(lang.code))").tag(lang.code)
+                ForEach(SpeechModel.languages) { lang in
+                    Text(lang.name).tag(lang.code)
                 }
             }
-            .labelsHidden()
         }
-    }
-
-    private var recordingControls: some View {
-        VStack(spacing: 16) {
-            Text(recorder.formatTime(recorder.elapsedTime))
-                .font(.system(size: 44, weight: .ultraLight, design: .monospaced))
-                .foregroundStyle(recorder.isRecording ? .primary : .tertiary)
-
-            if recorder.isRecording {
-                LevelMeter(level: recorder.level)
-            }
-
-            ZStack {
-                Circle()
-                    .fill(recorder.isRecording ? .red.opacity(0.12) : .red.opacity(0.08))
-
-                if recorder.isRecording {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(.red)
-                        .frame(width: 24, height: 24)
-                } else {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 32, height: 32)
-                }
-            }
-            .frame(width: 72, height: 72)
-            .contentShape(Circle())
-            .opacity(recorder.permissionDenied || recorder.isAwaitingPermission ? 0.45 : 1)
-            .onTapGesture {
-                capture.toggle()
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Start recording")
-            .accessibilityHint(
-                recorder.isRecording
-                    ? "Stops recording and begins transcription"
-                    : "Starts audio recording"
-            )
-            .accessibilityAction {
-                capture.toggle()
-            }
-
-            Text(controlHint)
-                .font(.caption)
-                .foregroundStyle(recorder.isQuiet ? .secondary : .tertiary)
-        }
-    }
-
-    private var controlHint: String {
-        if recorder.isAwaitingPermission { return "Allow the microphone to start recording." }
-        if recorder.isQuiet { return "No sound detected. Check the input device in System Settings > Sound." }
-        return recorder.isRecording ? "Click to stop" : "Click to record"
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(height: 170)
     }
 }
 
@@ -220,50 +204,40 @@ struct LivePreviewText: View {
 
     var body: some View {
         if !preview.text.isEmpty {
-            draft(preview.text)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 12)
-        }
-    }
-
-    private func draft(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Preview")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
             ScrollViewReader { proxy in
                 ScrollView {
-                    Text(text)
+                    Text(preview.text)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id(0)
                 }
-                .onChange(of: text) { proxy.scrollTo(0, anchor: .bottom) }
+                .onChange(of: preview.text) { proxy.scrollTo(0, anchor: .bottom) }
             }
+            .padding(12)
+            .frame(height: 96)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 20)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Transcription preview")
+            .accessibilityValue(preview.text)
         }
-        .padding(10)
-        .frame(height: 110)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Transcription preview")
-        .accessibilityValue(text)
     }
 }
 
-/// Five bars that light from -48 dBFS in 9 dB steps.
+/// Seven bars that light with the input level, so the user sees the microphone hears them.
 struct LevelMeter: View {
     let level: Float
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            ForEach(0 ..< 5, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(level > 0.2 + Float(i) * 0.15 ? AnyShapeStyle(.red) : AnyShapeStyle(.quaternary))
-                    .frame(width: 4, height: 8 + CGFloat(i) * 4)
+        HStack(alignment: .center, spacing: 4) {
+            ForEach(0 ..< 7, id: \.self) { i in
+                Capsule()
+                    .fill(level > 0.15 + Float(i) * 0.11 ? AnyShapeStyle(.red) : AnyShapeStyle(.quaternary))
+                    .frame(width: 4, height: 8 + CGFloat(min(i, 6 - i)) * 6)
             }
         }
-        .frame(height: 24)
+        .frame(height: 28)
         .animation(.linear(duration: 0.1), value: level)
         .accessibilityElement()
         .accessibilityLabel("Input level")

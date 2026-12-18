@@ -3,4 +3,10 @@ public extension AppState {
     func activateQuickCapture() {
         quickCapture.activateHotKey()
     }
+
+    /// The Record button and Cmd+N: one click starts the take and the sheet opens on it to name it.
+    func startNewRecording() {
+        quickCapture.record()
+        showRecording = true
+    }
 }

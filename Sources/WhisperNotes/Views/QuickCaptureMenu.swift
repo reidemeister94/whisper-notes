@@ -35,7 +35,8 @@ private struct QuickCaptureIcon: View {
         switch capture.status {
         case .recording: Image(systemName: "record.circle.fill")
         case .transcribing: Image(systemName: "text.bubble")
-        case .idle: Image(systemName: capture.problem == nil ? "waveform" : "exclamationmark.triangle")
+        case .idle:
+            Image(systemName: capture.problem == nil && state.backendStatus.isReady ? "waveform" : "exclamationmark.triangle")
         }
     }
 }
@@ -49,8 +50,8 @@ private struct QuickCaptureMenuContent: View {
     private var statusLine: String {
         switch capture.status {
         case .recording: "Recording \(capture.recorder.formatTime(capture.recorder.elapsedTime))"
-        case .transcribing: "Transcribing…"
-        case .idle: "Ready"
+        case .transcribing: "Transcribing\u{2026}"
+        case .idle: state.backendStatus.isReady ? "Ready" : "Speech model not installed"
         }
     }
 
@@ -62,6 +63,9 @@ private struct QuickCaptureMenuContent: View {
         Button(capture.status == .recording ? "Stop Recording" : "Start Recording") {
             capture.toggle()
         }
+        if capture.status != .recording, !state.backendStatus.isReady {
+            SettingsLink { Text("Install the Speech Model\u{2026}") }
+        }
         if let note = capture.lastTranscribedNote {
             Divider()
             Text(note.title)
@@ -71,16 +75,19 @@ private struct QuickCaptureMenuContent: View {
         }
         Divider()
         Button("Open WhisperNotes") {
-            openMainWindow()
+            MainWindow.show(openWindow)
         }
         Button("Quit WhisperNotes") {
             NSApp.terminate(nil)
         }
         .keyboardShortcut("q")
     }
+}
 
+@MainActor
+enum MainWindow {
     /// The window may be closed, so bring the existing one forward or open a new one, never a second.
-    private func openMainWindow() {
+    static func show(_ openWindow: OpenWindowAction) {
         NSApp.activate()
         let window = NSApp.windows.first {
             $0.identifier?.rawValue.hasPrefix(QuickCaptureMenu.mainWindowID) == true && ($0.isVisible || $0.isMiniaturized)

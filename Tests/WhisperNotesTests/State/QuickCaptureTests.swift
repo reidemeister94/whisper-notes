@@ -249,6 +249,32 @@ final class QuickCaptureTests {
         #expect(appState.transcriptions.first?.title.hasPrefix("Recording ") == true)
     }
 
+    @Test func recordStartsATakeButNeverStopsOne() {
+        let capture = makeCapture()
+
+        capture.record()
+        #expect(capture.status == .recording)
+        capture.record()
+        #expect(capture.status == .recording)
+        #expect(appState.transcriptions.isEmpty)
+    }
+
+    @Test func discardStopsTheTakeAndKeepsNothing() {
+        let capture = makeCapture()
+        let options = sheet(title: "Oops")
+        capture.showSheet(options)
+        capture.record()
+
+        capture.discard()
+        capture.sheetClosed(options)
+
+        #expect(capture.status == .idle)
+        #expect(capture.problem == nil)
+        #expect(appState.transcriptions.isEmpty)
+        let audio = (try? FileManager.default.contentsOfDirectory(atPath: appState.db.audioDirectory.path)) ?? []
+        #expect(audio.isEmpty)
+    }
+
     @Test func aNewFolderTypedInTheSheetIsCreatedWhenTheTakeIsSaved() throws {
         let capture = makeCapture()
         let options = sheet()

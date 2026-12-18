@@ -18,6 +18,12 @@ final class LivePreview: ObservableObject {
         self.directory = directory
     }
 
+    /// A preview that only shows `text`, for renders of the recording sheet.
+    convenience init(showing text: String) {
+        self.init()
+        self.text = text
+    }
+
     func start(_ transcriber: @escaping Transcriber) {
         self.transcriber = transcriber
     }

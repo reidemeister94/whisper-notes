@@ -142,6 +142,20 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         }
     }
 
+    /// The Record button and Cmd+N: starts a take unless one already runs, which the sheet then shows.
+    func record() {
+        if !recorder.isRecording {
+            toggle()
+        }
+    }
+
+    /// The sheet's Cancel: stops the take and deletes its audio, so no note is made.
+    func discard() {
+        guard let recording = recorder.stopRecording() else { return }
+        preview?.stop()
+        try? FileManager.default.removeItem(at: recording.url)
+    }
+
     /// The sheet appeared: its options apply to the take from now on, including one already running.
     func showSheet(_ options: TakeOptions) {
         sheet = options
