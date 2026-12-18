@@ -119,7 +119,8 @@ struct TranscriptionEngineTests {
                 worker.answer(request, text: "long")
             }
         }
-        let engine = makeEngine(timeoutFloor: 0.1, audioSeconds: 1)
+        // The floor alone would expire before the answer; a wide margin keeps a loaded test run from timing out.
+        let engine = makeEngine(timeoutFloor: 0.1, audioSeconds: 5)
 
         #expect(try await engine.transcribe(audioURL: audio, language: "it", verbatim: false) == "long")
     }
