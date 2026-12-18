@@ -50,13 +50,13 @@ final class LivePreviewTests {
         #expect(tempFiles.isEmpty)
     }
 
-    @Test func segmentsWaitForTheOneInFlight() async throws {
+    @Test func segmentsWaitForTheOneInFlight() async {
         preview.start(holdingTranscriber())
 
         preview.add(segment())
         preview.add(segment())
         await eventually { held.count == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(preview.pending.count == 1)
         #expect(calls.count == 1)
 
         held[0].resume(returning: "uno")
@@ -78,7 +78,7 @@ final class LivePreviewTests {
         #expect(preview.text == "parola")
     }
 
-    @Test func stopDropsPendingSegmentsIgnoresTheAnswerInFlightAndRemovesItsFile() async throws {
+    @Test func stopDropsPendingSegmentsIgnoresTheAnswerInFlightAndRemovesItsFile() async {
         preview.start(holdingTranscriber())
         preview.add(segment())
         preview.add(segment())
@@ -88,34 +88,37 @@ final class LivePreviewTests {
         preview.stop()
         preview.add(segment())
         held[0].resume(returning: "troppo tardi")
-        await eventually { tempFiles.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventually { !preview.isTranscribing }
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(preview.text.isEmpty)
         #expect(calls.count == 1)
         #expect(tempFiles.isEmpty)
     }
 
-    @Test func aFailingBackendEndsThePreviewWithoutAnError() async throws {
+    @Test func aFailingBackendEndsThePreviewWithoutAnError() async {
         preview.start(holdingTranscriber())
         preview.add(segment())
         preview.add(segment())
         await eventually { held.count == 1 }
 
         held[0].resume(throwing: TranscriptionEngineError.workerExited(1))
-        await eventually { tempFiles.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventually { !preview.isTranscribing }
         preview.add(segment())
-        try await Task.sleep(for: .milliseconds(50))
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(calls.count == 1)
+        #expect(tempFiles.isEmpty)
         #expect(preview.text.isEmpty)
     }
 
-    @Test func withoutStartSegmentsAreIgnored() async throws {
+    @Test func withoutStartSegmentsAreIgnored() {
         preview.add(segment())
-        try await Task.sleep(for: .milliseconds(50))
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(tempFiles.isEmpty)
         #expect(preview.text.isEmpty)
     }
