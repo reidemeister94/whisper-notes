@@ -8,7 +8,7 @@ final class AudioRecorder: NSObject, ObservableObject {
     @Published var permissionDenied = false
 
     private var engine: AVAudioEngine?
-    private var audioFile: AVAudioFile?
+    private var writer: RecordingWriter?
     private var timer: Timer?
     private var startTime: Date?
 
@@ -41,33 +41,25 @@ final class AudioRecorder: NSObject, ObservableObject {
     private func beginRecording() {
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
-
         let inputFormat = inputNode.outputFormat(forBus: 0)
-        guard let targetFormat = makeTargetFormat() else {
-            print("Failed to create target audio format")
-            return
-        }
-
-        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
-            print("Failed to create audio converter")
-            return
-        }
 
         try? FileManager.default.removeItem(at: recordingURL)
 
+        let writer: RecordingWriter
         do {
-            audioFile = try makeAudioFile()
+            writer = try RecordingWriter(url: recordingURL, inputFormat: inputFormat)
         } catch {
-            print("Failed to create audio file: \(error)")
+            print("Failed to create recording writer: \(error)")
             return
         }
 
-        installInputTap(
-            on: inputNode,
-            inputFormat: inputFormat,
-            targetFormat: targetFormat,
-            converter: converter
-        )
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in
+            do {
+                try writer.append(buffer)
+            } catch {
+                print("Audio write error: \(error)")
+            }
+        }
 
         do {
             try engine.start()
@@ -77,6 +69,7 @@ final class AudioRecorder: NSObject, ObservableObject {
         }
 
         self.engine = engine
+        self.writer = writer
         isRecording = true
         startTime = Date()
         elapsedTime = 0
@@ -89,87 +82,6 @@ final class AudioRecorder: NSObject, ObservableObject {
         }
     }
 
-    private func makeTargetFormat() -> AVAudioFormat? {
-        AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: 16000,
-            channels: 1,
-            interleaved: false
-        )
-    }
-
-    private func makeAudioFile() throws -> AVAudioFile {
-        try AVAudioFile(
-            forWriting: recordingURL,
-            settings: [
-                AVFormatIDKey: Int(kAudioFormatLinearPCM),
-                AVSampleRateKey: 16000,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-            ],
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
-        )
-    }
-
-    private func installInputTap(
-        on inputNode: AVAudioInputNode,
-        inputFormat: AVAudioFormat,
-        targetFormat: AVAudioFormat,
-        converter: AVAudioConverter
-    ) {
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
-            guard let self,
-                  let convertedBuffer = Self.convertedBuffer(
-                      from: buffer,
-                      inputFormat: inputFormat,
-                      targetFormat: targetFormat,
-                      converter: converter
-                  )
-            else {
-                return
-            }
-
-            try? audioFile?.write(from: convertedBuffer)
-        }
-    }
-
-    private static func convertedBuffer(
-        from buffer: AVAudioPCMBuffer,
-        inputFormat: AVAudioFormat,
-        targetFormat: AVAudioFormat,
-        converter: AVAudioConverter
-    ) -> AVAudioPCMBuffer? {
-        let ratio = targetFormat.sampleRate / inputFormat.sampleRate
-        let frameCapacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
-        guard let convertedBuffer = AVAudioPCMBuffer(
-            pcmFormat: targetFormat,
-            frameCapacity: frameCapacity
-        ) else {
-            return nil
-        }
-
-        var didProvideInput = false
-        var conversionError: NSError?
-        let status = converter.convert(to: convertedBuffer, error: &conversionError) { _, outStatus in
-            if didProvideInput {
-                outStatus.pointee = .noDataNow
-                return nil
-            }
-            didProvideInput = true
-            outStatus.pointee = .haveData
-            return buffer
-        }
-        guard status != .error, conversionError == nil, convertedBuffer.frameLength > 0 else {
-            if let conversionError {
-                print("Audio conversion error: \(conversionError)")
-            }
-            return nil
-        }
-        return convertedBuffer
-    }
-
     func stopRecording() -> URL? {
         timer?.invalidate()
         timer = nil
@@ -177,7 +89,8 @@ final class AudioRecorder: NSObject, ObservableObject {
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
-        audioFile = nil
+        _ = writer?.finish()
+        writer = nil
 
         isRecording = false
 
