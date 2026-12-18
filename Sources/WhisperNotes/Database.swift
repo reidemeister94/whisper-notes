@@ -48,15 +48,17 @@ public final class Database {
         }
         sqlite3_exec(db, "PRAGMA journal_mode=WAL", nil, nil, nil)
         sqlite3_exec(db, "PRAGMA foreign_keys=ON", nil, nil, nil)
-        createTables()
+        migrate()
     }
 
     deinit { sqlite3_close(db) }
 
     // MARK: - Schema
 
-    private func createTables() {
-        let sql = """
+    /// Entry `n` upgrades the schema from version `n` to `n + 1`. Append new entries; never edit a shipped one.
+    /// Version 1 uses `IF NOT EXISTS` because databases created before versioning already hold these tables.
+    static let migrations = [
+        """
         CREATE TABLE IF NOT EXISTS folders (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -87,11 +89,45 @@ public final class Database {
         CREATE INDEX IF NOT EXISTS idx_transcriptions_folder ON transcriptions(folder_id);
         CREATE INDEX IF NOT EXISTS idx_transcriptions_favorite ON transcriptions(is_favorite);
         CREATE INDEX IF NOT EXISTS idx_transcriptions_created ON transcriptions(created_at);
-        """
-        sqlite3_exec(db, sql, nil, nil, nil)
+        """,
+    ]
+
+    var schemaVersion: Int {
+        guard let stmt = prepare("PRAGMA user_version") else { return 0 }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : 0
+    }
+
+    private func migrate() {
+        for (version, sql) in Self.migrations.enumerated().dropFirst(schemaVersion) {
+            do {
+                try transaction {
+                    try execute(sql)
+                    try execute("PRAGMA user_version = \(version + 1)")
+                }
+            } catch {
+                fatalError("Cannot migrate database at \(path) to version \(version + 1): \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Helpers
+
+    private func execute(_ sql: String) throws {
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw DatabaseError(db) }
+    }
+
+    /// Runs `body` atomically: any thrown error rolls back every statement it ran.
+    private func transaction(_ body: () throws -> Void) throws {
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try body()
+            try execute("COMMIT")
+        } catch {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            throw error
+        }
+    }
 
     private func prepare(_ sql: String) -> OpaquePointer? {
         var stmt: OpaquePointer?
@@ -354,5 +390,18 @@ public final class Database {
         }
 
         sqlite3_exec(db, "COMMIT", nil, nil, nil)
+    }
+}
+
+/// A failed SQLite call, carrying SQLite's own message so the user sees why a change was not saved.
+struct DatabaseError: LocalizedError {
+    let message: String
+
+    init(_ db: OpaquePointer?) {
+        message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown SQLite error"
+    }
+
+    var errorDescription: String? {
+        message
     }
 }

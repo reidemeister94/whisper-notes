@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import WhisperNotesLib
 
@@ -241,6 +242,61 @@ final class DatabaseTests {
     @Test func deleteNonExistentTranscription() {
         db.deleteTranscription(UUID()) // Should not crash
         #expect(db.fetchTranscriptions().isEmpty)
+    }
+
+    // MARK: - Schema versions
+
+    @Test func newDatabaseIsAtLatestVersion() {
+        #expect(db.schemaVersion == Database.migrations.count)
+    }
+
+    @Test func databaseFromVersionZeroKeepsItsDataAndBecomesVersionOne() throws {
+        let path = temp.path("legacy.db")
+        try makeLegacyDatabase(at: path)
+        let upgraded = Database(path: path)
+        #expect(upgraded.schemaVersion == Database.migrations.count)
+        let notes = upgraded.fetchTranscriptions()
+        #expect(notes.map(\.title) == ["Legacy note"])
+        #expect(notes[0].tags.map(\.name) == ["Work"])
+        #expect(upgraded.fetchFolders().map(\.transcriptionCount) == [1])
+    }
+
+    @Test func reopeningAMigratedDatabaseChangesNothing() {
+        db.insertFolder(Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date()))
+        let reopened = Database(path: temp.path("test.db"))
+        #expect(reopened.schemaVersion == Database.migrations.count)
+        #expect(reopened.fetchFolders().count == 1)
+    }
+
+    /// The schema and a row as the app wrote them before `PRAGMA user_version` was used.
+    private func makeLegacyDatabase(at path: String) throws {
+        var handle: OpaquePointer?
+        try #require(sqlite3_open(path, &handle) == SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        let sql = """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER DEFAULT 0, created_at TEXT NOT NULL);
+        CREATE TABLE tags (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT '#0A84FF');
+        CREATE TABLE transcriptions (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '',
+            folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL, is_favorite INTEGER DEFAULT 0,
+            duration REAL DEFAULT 0, audio_filename TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE transcription_tags (
+            transcription_id TEXT REFERENCES transcriptions(id) ON DELETE CASCADE,
+            tag_id TEXT REFERENCES tags(id) ON DELETE CASCADE,
+            PRIMARY KEY (transcription_id, tag_id)
+        );
+        CREATE INDEX idx_transcriptions_folder ON transcriptions(folder_id);
+        CREATE INDEX idx_transcriptions_favorite ON transcriptions(is_favorite);
+        CREATE INDEX idx_transcriptions_created ON transcriptions(created_at);
+        INSERT INTO folders VALUES ('6F1C2F9E-6A43-4C55-9B57-1D2B7C8E9F01', 'Inbox', 0, '2026-12-01T10:00:00.000Z');
+        INSERT INTO tags VALUES ('0B7A3C1D-2E4F-4A6B-8C9D-0E1F2A3B4C5D', 'Work', '#FF453A');
+        INSERT INTO transcriptions VALUES ('A1B2C3D4-E5F6-4711-8899-AABBCCDDEEFF', 'Legacy note', 'Ciao',
+            '6F1C2F9E-6A43-4C55-9B57-1D2B7C8E9F01', 1, 12.5, 'x.wav', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z');
+        INSERT INTO transcription_tags VALUES ('A1B2C3D4-E5F6-4711-8899-AABBCCDDEEFF', '0B7A3C1D-2E4F-4A6B-8C9D-0E1F2A3B4C5D');
+        """
+        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
     }
 
     // MARK: - Helpers
