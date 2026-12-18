@@ -39,6 +39,11 @@ Thanks for your interest in contributing! Here's how to get started.
 - Use raw SQLite3 API (no ORM) — match the existing `Database.swift` patterns
 - Keep transcription local-first; avoid user-managed background services unless there is no native or bundled alternative
 
+## Benchmarks
+
+`make bench` builds in release and runs the opt-in benchmark suites on generated temporary data (5,000 notes), printing a table of medians. `make test` skips them.
+To add one, write a `@Test` in a suite marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)` whose name ends in `Benchmarks`, time each step with `Benchmark.measure`, and print the rows with `Benchmark.report` (see `Tests/WhisperNotesTests/PersistenceBenchmarks.swift`).
+
 ## Making Changes
 
 1. **Fork** the repo and create a feature branch from `main`
