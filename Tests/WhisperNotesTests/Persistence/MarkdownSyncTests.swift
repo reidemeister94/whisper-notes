@@ -225,18 +225,22 @@ final class MarkdownSyncTests {
         #expect(exists("Work/photo.png"))
     }
 
-    @Test func rebuildKeepsACopyTheUserMovedOrRenamed() throws {
+    /// A copy that keeps the app's file name cannot be told from a stale export, so only a renamed copy survives.
+    @Test func rebuildKeepsARenamedCopyAndRemovesTheAppsNameAtAnotherPath() throws {
         let note = makeTranscription(title: "Meeting", content: "x")
         sync.write(note, folderName: nil)
         let exported = sync.fileURL(for: note, folderName: nil)
         try FileManager.default.createDirectory(at: tempDir.appendingPathComponent("Projects"), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: exported, to: tempDir.appendingPathComponent("Projects/Meeting - my edited copy.md"))
         try FileManager.default.copyItem(at: exported, to: tempDir.appendingPathComponent("Meeting copy.md"))
+        try FileManager.default.copyItem(at: exported, to: tempDir.appendingPathComponent("Projects/\(exported.lastPathComponent)"))
 
         sync.rebuild(transcriptions: [note], folders: [])
 
         #expect(exists("Projects/Meeting - my edited copy.md"))
         #expect(exists("Meeting copy.md"))
+        #expect(!exists("Projects/\(exported.lastPathComponent)"))
+        #expect(exists(exported.lastPathComponent))
     }
 
     @Test func rebuildRemovesTheCurrentFileNameAtAnOutdatedPath() throws {

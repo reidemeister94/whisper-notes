@@ -108,7 +108,8 @@ struct MarkdownSync {
 
     /// Makes the folder match SQLite: writes every note at its current path and removes only files whose name
     /// the app creates: a note's current file name at another path and, when the folder has an older layout,
-    /// the note's pre-suffix `<title>.md`. A copy the user moved or renamed survives even if it carries a note id.
+    /// the note's pre-suffix `<title>.md`. A copy the user renamed survives even if it carries a note id; one moved
+    /// under the app's name cannot be told from a stale export and is removed.
     func rebuild(transcriptions: [Transcription], folders: [Folder]) {
         let folderNames = Dictionary(folders.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let expected = transcriptions.map { ($0, $0.folderId.flatMap { folderNames[$0] }) }
