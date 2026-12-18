@@ -3,6 +3,7 @@ import SwiftUI
 struct RecordingView: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var capture: LiveQuickCapture
+    @StateObject private var preview = LivePreview()
     @State private var title = ""
     @State private var selectedFolderId: UUID?
     @State private var isCreatingFolder = false
@@ -134,6 +135,12 @@ struct RecordingView: View {
 
             Spacer()
 
+            if !preview.text.isEmpty {
+                LivePreviewText(text: preview.text)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+            }
+
             // Errors
             if recorder.permissionDenied {
                 Label(
@@ -152,7 +159,7 @@ struct RecordingView: View {
                     .padding(.bottom, 8)
             }
         }
-        .frame(width: 420, height: 520)
+        .frame(width: 420, height: 620)
         // Esc and the close button do nothing while recording; Stop is the one way out, and it saves.
         .interactiveDismissDisabled(recorder.isRecording)
         .onDisappear {
@@ -173,6 +180,7 @@ struct RecordingView: View {
         }
         .onAppear {
             state.recordingSheetOpened()
+            startPreview()
             let df = DateFormatter()
             df.dateFormat = "yyyy-MM-dd HH:mm"
             title = "Recording \(df.string(from: Date()))"
@@ -234,6 +242,21 @@ struct RecordingView: View {
         }
     }
 
+    /// Without a ready backend there is no preview, and the sheet records exactly as before.
+    private func startPreview() {
+        if state.backendStatus.isReady {
+            let state = state
+            preview.start { url in try await state.transcribePreview(of: url, language: languageOverride) }
+        }
+        attachPreview()
+    }
+
+    /// Quick capture gives each take a fresh recorder, so the preview attaches to the one about to record, and
+    /// to a take the global shortcut started before the sheet opened.
+    private func attachPreview() {
+        recorder.onSegment = preview.add
+    }
+
     private func commitPendingFolderCreation() {
         guard isCreatingFolder, !newFolderName.isEmpty else { return }
         let folder = state.createFolder(name: newFolderName)
@@ -247,6 +270,7 @@ struct RecordingView: View {
             stopAndTranscribe()
         } else {
             commitPendingFolderCreation()
+            attachPreview()
             recorder.startRecording()
         }
     }
@@ -263,8 +287,38 @@ struct RecordingView: View {
 
     /// Saves the note and closes the sheet at once; the text follows in the background.
     private func transcribe(_ recording: Recording) {
+        preview.stop()
         let finalTitle = title.isEmpty ? "Untitled Recording" : title
         state.saveRecording(recording, title: finalTitle, folderId: selectedFolderId, language: languageOverride)
+    }
+}
+
+/// The preview as a draft: secondary text that follows the latest words.
+struct LivePreviewText: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Preview")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(text)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(0)
+                }
+                .onChange(of: text) { proxy.scrollTo(0, anchor: .bottom) }
+            }
+        }
+        .padding(10)
+        .frame(height: 110)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Transcription preview")
+        .accessibilityValue(text)
     }
 }
 

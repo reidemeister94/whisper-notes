@@ -60,6 +60,25 @@ struct RecordingWriterTests {
         #expect(settings[AVLinearPCMIsFloatKey] as? Bool == false)
     }
 
+    @Test func theSegmentFanOutGetsTheSamplesOfTheFileAndTheFileLosesNone() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let collected = SegmentCollector()
+        let writer = try RecordingWriter(url: newURL(), inputFormat: format, onSegment: collected.add)
+
+        // Steady sound is cut once it reaches the maximum segment length.
+        try appendSine(to: writer, format: format, from: 0, seconds: 14)
+        _ = writer.finish()
+
+        let samples = try readSamples(writer.url)
+        #expect(abs(samples.count - 14 * 16000) <= 2)
+        #expect(maxSineError(samples, excluding: []) < 0.02)
+        let segment = try #require(collected.segments.first)
+        #expect(collected.segments.count == 1)
+        #expect(segment.count >= Int(SpeechSegmenter.maxSegment / 2 * 16000))
+        // The file holds the same samples rounded to 16 bits.
+        #expect(zip(segment, samples).allSatisfy { abs($0 - $1) <= 1.0 / 32768 })
+    }
+
     // MARK: - Progress
 
     @Test func reportsDurationAndLevelAboutTenTimesPerSecondOfAudio() throws {
@@ -181,5 +200,14 @@ struct RecordingWriterTests {
             worst = max(worst, abs(samples[i] - expected))
         }
         return worst
+    }
+}
+
+/// Collects segments on the appending thread; the writer calls it under its own lock.
+private final class SegmentCollector: @unchecked Sendable {
+    private(set) var segments: [[Float]] = []
+
+    func add(_ segment: [Float]) {
+        segments.append(segment)
     }
 }

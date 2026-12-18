@@ -24,6 +24,9 @@ final class AudioRecorder: ObservableObject {
     @Published private(set) var errorMessage: String?
     /// Set when capture had to stop on its own; holds the audio recorded until then.
     @Published private(set) var interruptedRecording: Recording?
+    /// Gets each finished speech segment (16 kHz mono) while recording. Segmenting costs about 1 ms per minute
+    /// of audio, so it always runs and a take without a sheet just drops its segments.
+    var onSegment: (@MainActor ([Float]) -> Void)?
 
     private var engine: AVAudioEngine?
     private var writer: RecordingWriter?
@@ -69,7 +72,9 @@ final class AudioRecorder: ObservableObject {
         let writer: RecordingWriter
         do {
             format = try Self.hardwareFormat(of: engine)
-            writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: format)
+            writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: format) { [weak self] segment in
+                Task { @MainActor in self?.onSegment?(segment) }
+            }
         } catch {
             errorMessage = "Could not start recording: \(error.localizedDescription)."
             return

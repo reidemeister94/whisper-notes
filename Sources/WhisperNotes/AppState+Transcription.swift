@@ -88,6 +88,15 @@ extension AppState {
         }
     }
 
+    /// Transcribes a segment for the recording sheet's preview, like the note's own pass will: same queue,
+    /// language and style, vocabulary applied.
+    func transcribePreview(of url: URL, language: String?) async throws -> String {
+        let text = try await engine.transcribe(
+            audioURL: url, language: language ?? self.language, verbatim: transcriptStyle == .verbatim
+        )
+        return applyVocabulary(to: text)
+    }
+
     /// The note's text is about to be replaced, so the editor stays read-only.
     func isAwaitingText(_ noteId: UUID) -> Bool {
         switch transcriptionStates[noteId] {
