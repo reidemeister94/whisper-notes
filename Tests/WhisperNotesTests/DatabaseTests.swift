@@ -2,17 +2,14 @@ import Foundation
 import Testing
 @testable import WhisperNotesLib
 
-/// Swift Testing creates one instance per test, so init/deinit are the per-test setUp/tearDown.
+/// Swift Testing creates one instance per test, so init and the release of `temp` are the per-test setUp/tearDown.
 final class DatabaseTests {
-    let dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
+    let temp: TemporaryDirectory
     let db: Database
 
-    init() {
-        db = Database(path: dbPath)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(atPath: dbPath)
+    init() throws {
+        temp = try TemporaryDirectory()
+        db = Database(path: temp.path("test.db"))
     }
 
     // MARK: - Empty database

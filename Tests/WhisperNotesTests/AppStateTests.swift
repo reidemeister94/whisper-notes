@@ -2,21 +2,17 @@ import Foundation
 import Testing
 @testable import WhisperNotesLib
 
-/// Swift Testing creates one instance per test, so init/deinit are the per-test setUp/tearDown.
+/// Swift Testing creates one instance per test, so init and the release of `temp` are the per-test setUp/tearDown.
 @MainActor
 final class AppStateTests {
-    let dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
-    let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("whisper-test-\(UUID().uuidString)")
+    let temp: TemporaryDirectory
+    let tempDir: URL
     let appState: AppState
 
-    init() {
-        appState = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir))
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(atPath: dbPath)
-        try? FileManager.default.removeItem(at: tempDir)
+    init() throws {
+        temp = try TemporaryDirectory()
+        tempDir = temp.url.appendingPathComponent("notes")
+        appState = AppState(db: Database(path: temp.path("test.db")), mdSync: MarkdownSync(baseURL: tempDir))
     }
 
     // MARK: - Initial state
@@ -251,14 +247,8 @@ final class AppStateTests {
     }
 
     @Test func hasCompletedSetupCanBeOverridden() {
-        let tmpDb = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)")
-        defer {
-            try? FileManager.default.removeItem(atPath: tmpDb)
-            try? FileManager.default.removeItem(at: tmpDir)
-        }
-        let db = Database(path: tmpDb)
-        let mdSync = MarkdownSync(baseURL: tmpDir)
+        let db = Database(path: temp.path("other.db"))
+        let mdSync = MarkdownSync(baseURL: temp.url.appendingPathComponent("other-notes"))
         let state = AppState(db: db, mdSync: mdSync, hasCompletedSetup: false)
         #expect(!state.hasCompletedSetup)
     }

@@ -2,18 +2,16 @@ import Foundation
 import Testing
 @testable import WhisperNotesLib
 
-/// Swift Testing creates one instance per test, so init/deinit are the per-test setUp/tearDown.
+/// Swift Testing creates one instance per test, so init and the release of `temp` are the per-test setUp/tearDown.
 final class MarkdownSyncTests {
-    let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("whisper-test-\(UUID().uuidString)")
+    let temp: TemporaryDirectory
+    let tempDir: URL
     let sync: MarkdownSync
 
-    init() {
+    init() throws {
+        temp = try TemporaryDirectory()
+        tempDir = temp.url
         sync = MarkdownSync(baseURL: tempDir)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: tempDir)
     }
 
     // MARK: - Write
