@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Cuts 16 kHz mono audio at pauses into speech segments for the live preview.
@@ -28,15 +29,17 @@ struct SpeechSegmenter {
 
     private var samples: [Float] = []
     private var frames: [Frame] = []
-    private var sumOfSquares: Float = 0
 
     /// Takes the next samples and returns the segments they finish, in order.
-    mutating func append(_ input: some Collection<Float>) -> [[Float]] {
+    mutating func append(_ input: UnsafeBufferPointer<Float>) -> [[Float]] {
         var segments: [[Float]] = []
-        for sample in input {
-            samples.append(sample)
-            sumOfSquares += sample * sample
-            if samples.count == (frames.count + 1) * Self.frameLength, let segment = closeFrame() {
+        var rest = input[...]
+        while !rest.isEmpty {
+            let frameEnd = (frames.count + 1) * Self.frameLength
+            let taken = rest.prefix(frameEnd - samples.count)
+            samples.append(contentsOf: taken)
+            rest = rest.dropFirst(taken.count)
+            if samples.count == frameEnd, let segment = closeFrame() {
                 segments.append(segment)
             }
         }
@@ -44,8 +47,8 @@ struct SpeechSegmenter {
     }
 
     private mutating func closeFrame() -> [Float]? {
-        let rms = (sumOfSquares / Float(Self.frameLength)).squareRoot()
-        sumOfSquares = 0
+        let frame = samples[(samples.count - Self.frameLength)...]
+        let rms = (vDSP.sumOfSquares(frame) / Float(Self.frameLength)).squareRoot()
         frames.append(Frame(rms: rms, isSpeech: rms > Self.silenceThreshold))
         let trailingSilence = frames.reversed().prefix { !$0.isSpeech }.count
         if trailingSilence == frames.count {

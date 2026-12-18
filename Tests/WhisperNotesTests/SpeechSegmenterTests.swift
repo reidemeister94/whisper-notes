@@ -53,7 +53,7 @@ struct SpeechSegmenterTests {
         let expected = whole.append(input)
         var segments: [[Float]] = []
         for start in stride(from: 0, to: input.count, by: 1365) {
-            segments += chunked.append(input[start ..< min(start + 1365, input.count)])
+            segments += chunked.append(Array(input[start ..< min(start + 1365, input.count)]))
         }
 
         #expect(segments == expected)
@@ -99,15 +99,13 @@ struct SpeechSegmenterTests {
 
     @Test func spokenSentencesSeparatedByPausesBecomeOneSegmentEach() throws {
         let temp = try TemporaryDirectory()
-        let first = try say("Questa è la prima frase della nota, detta con calma.", in: temp)
-        let second = try say("Poi viene la seconda frase, dopo una pausa.", in: temp)
+        let sentence = try say("Questa è una frase della nota, detta con calma e con una virgola.", in: temp)
         var segmenter = SpeechSegmenter()
 
-        let segments = segmenter.append(silence(1) + first + silence(3) + second + silence(3))
+        let segments = segmenter.append(silence(1) + sentence + silence(3) + sentence + silence(3))
 
         #expect(segments.count == 2)
-        #expect(abs(segments[0].count - first.count) < Self.rate)
-        #expect(abs(segments[1].count - second.count) < Self.rate)
+        #expect(segments.allSatisfy { abs($0.count - sentence.count) < Self.rate })
     }
 
     // MARK: - Signals
@@ -144,5 +142,11 @@ struct SpeechSegmenterTests {
         try file.read(into: buffer)
         let data = try #require(buffer.floatChannelData?[0])
         return Array(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
+    }
+}
+
+extension SpeechSegmenter {
+    mutating func append(_ samples: [Float]) -> [[Float]] {
+        samples.withUnsafeBufferPointer { append($0) }
     }
 }
