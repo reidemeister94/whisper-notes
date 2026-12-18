@@ -244,6 +244,15 @@ final class AppStateTests {
         #expect(appState.filteredTranscriptions.count == 1)
     }
 
+    @Test func searchIgnoresAccentsAndCase() {
+        appState.createTranscription(title: "Domanda", content: "Perché no?", folderId: nil, duration: 0, audioFilename: nil)
+        appState.createTranscription(title: "Città", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.searchText = "perche"
+        #expect(appState.filteredTranscriptions.map(\.title) == ["Domanda"])
+        appState.searchText = "CITTA"
+        #expect(appState.filteredTranscriptions.map(\.title) == ["Città"])
+    }
+
     @Test func searchMatchesContent() {
         appState.createTranscription(title: "Note", content: "secret keyword here", folderId: nil, duration: 0, audioFilename: nil)
         appState.searchText = "keyword"

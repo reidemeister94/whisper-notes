@@ -190,9 +190,9 @@ public final class AppState: ObservableObject {
         }
 
         if !searchText.isEmpty {
-            let q = searchText.lowercased()
+            // Ignores case and accents ("perche" finds "perché") without copying each note.
             list = list.filter {
-                $0.title.lowercased().contains(q) || $0.content.lowercased().contains(q)
+                $0.title.localizedStandardContains(searchText) || $0.content.localizedStandardContains(searchText)
             }
         }
 

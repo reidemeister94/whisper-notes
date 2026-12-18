@@ -5,6 +5,7 @@ struct TranscriptionListView: View {
     @FocusState private var isSearchFieldFocused: Bool
 
     var body: some View {
+        let notes = state.filteredTranscriptions
         VStack(spacing: 0) {
             // Top bar: search + add button
             HStack(spacing: 10) {
@@ -53,10 +54,10 @@ struct TranscriptionListView: View {
 
             Divider()
 
-            if state.filteredTranscriptions.isEmpty {
+            if notes.isEmpty {
                 emptyState
             } else {
-                List(state.filteredTranscriptions, selection: $state.selectedTranscriptionId) { transcription in
+                List(notes, selection: $state.selectedTranscriptionId) { transcription in
                     TranscriptionRow(transcription: transcription)
                         .tag(transcription.id)
                         .draggable(transcription)
