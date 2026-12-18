@@ -13,12 +13,26 @@ enum RecordingError: LocalizedError, Equatable {
     }
 }
 
+/// What the recording sheet shows while capturing.
+struct CaptureProgress: Equatable {
+    /// Seconds of audio in the file.
+    var duration: TimeInterval
+    /// RMS of the last report window on a -60...0 dBFS scale, from 0 to 1.
+    var level: Float
+    /// Seconds since the input was last louder than `RecordingWriter.quietLevel`.
+    var quietDuration: TimeInterval
+}
+
 /// Converts captured input buffers to 16 kHz mono and appends them to one 16-bit WAV file.
 ///
 /// The tap thread appends while the main actor switches the input format or finishes,
 /// so one lock guards every member; that is what makes the unchecked `Sendable` sound.
 final class RecordingWriter: @unchecked Sendable {
     static let sampleRate = 16000.0
+    /// -50 dBFS on the level scale: below it the input is room noise, not a voice.
+    static let quietLevel: Float = 1 / 6
+    /// 0.1 s at 16 kHz: about ten UI updates per second, however the tap sizes its buffers.
+    private static let reportFrames: AVAudioFrameCount = 1600
 
     let url: URL
 
@@ -28,6 +42,9 @@ final class RecordingWriter: @unchecked Sendable {
     private var converter: AVAudioConverter
     private var file: AVAudioFile?
     private var framesWritten: AVAudioFramePosition = 0
+    private var windowFrames: AVAudioFrameCount = 0
+    private var windowSumOfSquares: Float = 0
+    private var quietFrames: AVAudioFrameCount = 0
 
     init(url: URL, inputFormat: AVAudioFormat) throws {
         guard let targetFormat = AVAudioFormat(
@@ -53,12 +70,24 @@ final class RecordingWriter: @unchecked Sendable {
         )
     }
 
-    /// Appends one captured buffer; does nothing once the writer is finished.
-    func append(_ buffer: AVAudioPCMBuffer) throws {
+    /// Appends one captured buffer and returns a progress report once per report window.
+    /// Does nothing once the writer is finished.
+    func append(_ buffer: AVAudioPCMBuffer) throws -> CaptureProgress? {
         lock.lock()
         defer { lock.unlock() }
-        guard file != nil else { return }
+        guard file != nil else { return nil }
         try convert(buffer)
+        guard windowFrames >= Self.reportFrames else { return nil }
+        let rms = (windowSumOfSquares / Float(windowFrames)).squareRoot()
+        let level = min(max((20 * log10(max(rms, 1e-6)) + 60) / 60, 0), 1)
+        quietFrames = level < Self.quietLevel ? quietFrames + windowFrames : 0
+        windowFrames = 0
+        windowSumOfSquares = 0
+        return CaptureProgress(
+            duration: Double(framesWritten) / Self.sampleRate,
+            level: level,
+            quietDuration: Double(quietFrames) / Self.sampleRate
+        )
     }
 
     /// Drains the current converter so its buffered tail stays in the file, then converts from `format`.
@@ -111,10 +140,20 @@ final class RecordingWriter: @unchecked Sendable {
                 throw error ?? RecordingError.unsupportedInputFormat
             }
             if output.frameLength > 0 {
-                try file?.write(from: output)
-                framesWritten += AVAudioFramePosition(output.frameLength)
+                try write(output)
             }
             guard status == .haveData else { return }
         }
+    }
+
+    private func write(_ buffer: AVAudioPCMBuffer) throws {
+        try file?.write(from: buffer)
+        framesWritten += AVAudioFramePosition(buffer.frameLength)
+        if let samples = buffer.floatChannelData?[0] {
+            for i in 0 ..< Int(buffer.frameLength) {
+                windowSumOfSquares += samples[i] * samples[i]
+            }
+        }
+        windowFrames += buffer.frameLength
     }
 }

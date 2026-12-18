@@ -60,6 +60,46 @@ struct RecordingWriterTests {
         #expect(settings[AVLinearPCMIsFloatKey] as? Bool == false)
     }
 
+    // MARK: - Progress
+
+    @Test func reportsDurationAndLevelAboutTenTimesPerSecondOfAudio() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let writer = try RecordingWriter(url: newURL(), inputFormat: format)
+
+        let reports = try appendSine(to: writer, format: format, from: 0, seconds: 1, chunk: 480)
+
+        #expect((9 ... 10).contains(reports.count))
+        let last = try #require(reports.last)
+        #expect(abs(last.duration - 1) < 0.11)
+        // RMS of a 0.5 sine is -9 dBFS, which maps to (60 - 9) / 60 on the -60...0 dBFS scale.
+        #expect(abs(last.level - 0.85) < 0.02)
+        #expect(last.quietDuration == 0)
+    }
+
+    @Test func silenceAccumulatesQuietDurationUntilSoundReturns() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+        let writer = try RecordingWriter(url: newURL(), inputFormat: format)
+
+        let silent = try appendSine(to: writer, format: format, from: 0, seconds: 5, amplitude: 0)
+        let quiet = try #require(silent.last)
+        #expect(quiet.level == 0)
+        #expect(quiet.quietDuration > 4.5)
+
+        let loud = try appendSine(to: writer, format: format, from: 5, seconds: 0.5)
+        #expect(try #require(loud.last).quietDuration == 0)
+    }
+
+    @Test func finishReturnsTheDurationOfTheAudioInTheFile() throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let writer = try RecordingWriter(url: newURL(), inputFormat: format)
+        try appendSine(to: writer, format: format, from: 0, seconds: 1.5)
+
+        let duration = writer.finish()
+
+        #expect(try duration == Double(readSamples(writer.url).count) / 16000)
+        #expect(abs(duration - 1.5) < 0.001)
+    }
+
     // MARK: - Lifecycle
 
     @Test func appendAfterFinishIsIgnored() throws {
@@ -91,19 +131,22 @@ struct RecordingWriterTests {
         directory.appendingPathComponent("\(UUID().uuidString).wav")
     }
 
-    /// Feeds a sine that is continuous in time from `start`, in tap-sized chunks.
+    /// Feeds a sine that is continuous in time from `start`, in tap-sized chunks, and returns the progress reports.
+    @discardableResult
     private func appendSine(
         to writer: RecordingWriter,
         format: AVAudioFormat,
         from start: Double,
         seconds: Double,
-        amplitude: Float = amplitude
-    ) throws {
+        amplitude: Float = amplitude,
+        chunk: Int = 4096
+    ) throws -> [CaptureProgress] {
+        var reports: [CaptureProgress] = []
         let total = Int(seconds * format.sampleRate)
         let firstFrame = Int(start * format.sampleRate)
         var offset = 0
         while offset < total {
-            let count = min(4096, total - offset)
+            let count = min(chunk, total - offset)
             let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)))
             buffer.frameLength = AVAudioFrameCount(count)
             for channel in 0 ..< Int(format.channelCount) {
@@ -113,9 +156,12 @@ struct RecordingWriterTests {
                     data[i] = amplitude * Float(sin(2 * .pi * Self.frequency * time))
                 }
             }
-            _ = try writer.append(buffer)
+            if let report = try writer.append(buffer) {
+                reports.append(report)
+            }
             offset += count
         }
+        return reports
     }
 
     private func readSamples(_ url: URL) throws -> [Float] {

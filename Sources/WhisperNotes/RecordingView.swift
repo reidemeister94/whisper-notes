@@ -157,12 +157,7 @@ struct RecordingView: View {
                 .foregroundStyle(recorder.isRecording ? .primary : .tertiary)
 
             if recorder.isRecording {
-                HStack(spacing: 4) {
-                    ForEach(0 ..< 5, id: \.self) { i in
-                        RecordingBar(index: i)
-                    }
-                }
-                .frame(height: 24)
+                LevelMeter(level: recorder.level)
             }
 
             ZStack {
@@ -198,9 +193,15 @@ struct RecordingView: View {
                 toggleRecording()
             }
 
-            Text(recorder.isRecording ? "Click to stop" : "Click to record")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+            if recorder.isQuiet {
+                Text("No sound detected. Check the input device in System Settings > Sound.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(recorder.isRecording ? "Click to stop" : "Click to record")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
     }
 
@@ -237,7 +238,7 @@ struct RecordingView: View {
     private func stopAndTranscribe() {
         commitPendingFolderCreation()
 
-        guard let audioURL = recorder.stopRecording() else {
+        guard let recording = recorder.stopRecording() else {
             errorMessage = "No audio recorded"
             return
         }
@@ -246,28 +247,29 @@ struct RecordingView: View {
         state.recordAndTranscribe(
             title: finalTitle,
             folderId: selectedFolderId,
-            audioURL: audioURL,
-            duration: recorder.elapsedTime,
+            audioURL: recording.url,
+            duration: recording.duration,
             languageOverride: languageOverride
         )
     }
 }
 
-struct RecordingBar: View {
-    let index: Int
-    @State private var height: CGFloat = 5
+/// Five bars that light from -48 dBFS in 9 dB steps.
+struct LevelMeter: View {
+    let level: Float
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(.red)
-            .frame(width: 4, height: height)
-            .onAppear {
-                withAnimation(
-                    .easeInOut(duration: 0.4 + Double(index) * 0.1)
-                        .repeatForever(autoreverses: true)
-                ) {
-                    height = CGFloat.random(in: 8 ... 32)
-                }
+        HStack(alignment: .bottom, spacing: 4) {
+            ForEach(0 ..< 5, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(level > 0.2 + Float(i) * 0.15 ? AnyShapeStyle(.red) : AnyShapeStyle(.quaternary))
+                    .frame(width: 4, height: 8 + CGFloat(i) * 4)
             }
+        }
+        .frame(height: 24)
+        .animation(.linear(duration: 0.1), value: level)
+        .accessibilityElement()
+        .accessibilityLabel("Input level")
+        .accessibilityValue("\(Int(level * 100)) percent")
     }
 }

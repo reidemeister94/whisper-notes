@@ -17,6 +17,21 @@ struct AudioRecorderTests {
         #expect(first.pathExtension == "wav")
     }
 
+    @Test func progressDrivesTimeLevelAndQuietHint() {
+        let recorder = AudioRecorder()
+
+        recorder.show(CaptureProgress(duration: 12.3, level: 0.6, quietDuration: 0))
+        #expect(recorder.elapsedTime == 12.3)
+        #expect(recorder.level == 0.6)
+        #expect(!recorder.isQuiet)
+
+        recorder.show(CaptureProgress(duration: 15.3, level: 0.05, quietDuration: 2.9))
+        #expect(!recorder.isQuiet)
+
+        recorder.show(CaptureProgress(duration: 15.4, level: 0.05, quietDuration: 3))
+        #expect(recorder.isQuiet)
+    }
+
     @Test func defaultsToTheTemporaryDirectory() {
         let url = AudioRecorder().makeRecordingURL()
         #expect(url.deletingLastPathComponent().standardizedFileURL == FileManager.default.temporaryDirectory.standardizedFileURL)

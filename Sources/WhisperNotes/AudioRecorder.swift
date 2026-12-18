@@ -1,18 +1,30 @@
 @preconcurrency import AVFoundation
 import Foundation
 
+/// A finished recording: its WAV file and the duration of the audio in it.
+struct Recording: Equatable {
+    let url: URL
+    let duration: TimeInterval
+}
+
 @MainActor
 final class AudioRecorder: ObservableObject {
-    @Published var isRecording = false
-    @Published var elapsedTime: TimeInterval = 0
-    @Published var permissionDenied = false
+    /// Seconds of silence after which the sheet suggests checking the microphone.
+    static let quietHintDelay: TimeInterval = 3
+
+    @Published private(set) var isRecording = false
+    /// Seconds of audio written so far, so it matches the saved duration.
+    @Published private(set) var elapsedTime: TimeInterval = 0
+    /// Input level from 0 (silence) to 1 (full scale).
+    @Published private(set) var level: Float = 0
+    /// The input has been near silence for `quietHintDelay` seconds.
+    @Published private(set) var isQuiet = false
+    @Published private(set) var permissionDenied = false
     /// Why the last recording could not start or had to stop, for display.
     @Published private(set) var errorMessage: String?
 
     private var engine: AVAudioEngine?
     private var writer: RecordingWriter?
-    private var timer: Timer?
-    private var startTime: Date?
 
     private let directory: URL
 
@@ -61,9 +73,14 @@ final class AudioRecorder: ObservableObject {
             return
         }
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
             do {
-                try writer.append(buffer)
+                guard let progress = try writer.append(buffer) else { return }
+                Task { @MainActor in
+                    // A report still in flight from an earlier recording must not reach this one.
+                    guard let self, self.writer === writer else { return }
+                    self.show(progress)
+                }
             } catch {
                 print("Audio write error: \(error)")
             }
@@ -82,30 +99,30 @@ final class AudioRecorder: ObservableObject {
         self.engine = engine
         self.writer = writer
         isRecording = true
-        startTime = Date()
-        elapsedTime = 0
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                guard let start = self.startTime else { return }
-                self.elapsedTime = Date().timeIntervalSince(start)
-            }
-        }
+        show(CaptureProgress(duration: 0, level: 0, quietDuration: 0))
     }
 
-    func stopRecording() -> URL? {
-        timer?.invalidate()
-        timer = nil
+    func show(_ progress: CaptureProgress) {
+        elapsedTime = progress.duration
+        level = progress.level
+        isQuiet = progress.quietDuration >= Self.quietHintDelay
+    }
 
-        engine?.inputNode.removeTap(onBus: 0)
-        engine?.stop()
-        engine = nil
-        let url = writer?.url
-        _ = writer?.finish()
-        writer = nil
-
+    /// Stops capturing and closes the file. Returns nil when nothing was recorded.
+    func stopRecording() -> Recording? {
+        guard let engine, let writer else { return nil }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+        self.writer = nil
+        let duration = writer.finish()
         isRecording = false
-        return url
+        show(CaptureProgress(duration: duration, level: 0, quietDuration: 0))
+        guard duration > 0 else {
+            try? FileManager.default.removeItem(at: writer.url)
+            return nil
+        }
+        return Recording(url: writer.url, duration: duration)
     }
 
     func formatTime(_ interval: TimeInterval) -> String {
