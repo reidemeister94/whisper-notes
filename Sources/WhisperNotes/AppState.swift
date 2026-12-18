@@ -50,6 +50,7 @@ public final class AppState: ObservableObject {
         migrateLanguageIfNeeded()
 
         reload()
+        mdSync.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
     }
 
     init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true) {
@@ -71,7 +72,9 @@ public final class AppState: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.set(notesPath, forKey: "notesPath")
         defaults.set(language, forKey: "language")
+        guard notesPath != mdSync.baseURL.path else { return }
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notesPath))
+        mdSync.rebuild(transcriptions: transcriptions, folders: folders)
     }
 
     public func completeSetup() {
@@ -192,13 +195,13 @@ public final class AppState: ObservableObject {
         var updated = folder
         updated.name = safeName
         guard persist({ try db.updateFolder(updated) }) else { return }
-        mdSync.renameFolderDir(from: oldName, to: safeName)
+        mdSync.renameFolderDir(from: oldName, to: safeName, notes: transcriptions.filter { $0.folderId == folder.id })
         reload()
     }
 
     func deleteFolder(_ folder: Folder) {
         guard persist({ try db.deleteFolder(folder.id) }) else { return }
-        mdSync.deleteFolderDir(folder.name)
+        mdSync.deleteFolderDir(folder.name, notes: transcriptions.filter { $0.folderId == folder.id })
         if sidebarSelection == .folder(folder.id) {
             sidebarSelection = .all
         }

@@ -257,15 +257,16 @@ final class AppStateTests {
 
     @Test func createTranscriptionWritesMarkdown() {
         appState.createTranscription(title: "MarkdownTest", content: "Hello", folderId: nil, duration: 0, audioFilename: nil)
-        let fileURL = tempDir.appendingPathComponent("MarkdownTest.md")
+        let fileURL = appState.mdSync.fileURL(for: appState.transcriptions[0], folderName: nil)
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
     @Test func deleteTranscriptionRemovesMarkdown() {
         appState.createTranscription(title: "ToDelete", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
+        let fileURL = appState.mdSync.fileURL(for: t, folderName: nil)
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
         appState.deleteTranscription(t)
-        let fileURL = tempDir.appendingPathComponent("ToDelete.md")
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
     }
 
