@@ -4,35 +4,27 @@ paths:
   - "Tests/**"
 ---
 
-# Architecture & conventions
+# Architecture and constraints
 
-State: one `AppState` `ObservableObject` is the source of truth; views read it via `@EnvironmentObject`. Do not add parallel ViewModels for app state.
+State: one `@MainActor AppState` is the source of truth for the UI; views read it through `@EnvironmentObject`. Add no parallel view model for app state. Features live in extension files (`AppState+Transcription`, `+Backend`, `+Vocabulary`).
 
-Database (`Database.swift`): raw SQLite3 C API, no ORM. WAL journal mode, foreign keys ON. Tag sync is transactional. Batch tag query (`fetchAllTranscriptionTags`) avoids N+1. Cascades: delete folder -> `folder_id = NULL`; delete transcription/tag -> cascade `transcription_tags`.
+Selection is an id (`selectedTranscriptionId`); `selectedTranscription` is read fresh from the list. Never store a copy of a note in a view and save it later.
 
-Markdown sync (`MarkdownSync.swift`): one-way app -> filesystem. SQLite is authoritative; every save writes a `.md` with YAML frontmatter. Finder-side edits/deletes do not sync back. Sync failure is logged and must not block DB saves.
+Draft: the edited title and text of the selected note live in `AppState` (`draftTitle`, `draftContent`). They are saved 3 s after the last edit and flushed on selection change, when the editor disappears and at termination. A save writes only title and text onto the current note. An unedited draft follows the stored note.
 
-Transcription: `CohereService.swift` runs `Resources/CohereBackend/cohere_transcribe.py <audio> --language <code>` with `~/Library/Application Support/WhisperNotes/CohereBackend/venv/bin/python` (override: `WHISPER_NOTES_COHERE_PYTHON`) and reads stdout. The script runs Silero VAD, then Cohere Transcribe on MLX-Audio for each speech run; no speech gives empty text.
+Database (`Database.swift`): raw SQLite3 C API, WAL, foreign keys on. Writes throw `DatabaseError`; `AppState.persist { }` shows the error and returns false. A note and its tags are saved in one transaction. Schema changes are new entries in `Database.migrations` (entry n upgrades version n to n+1, `PRAGMA user_version`). New tables go in an extension at the end of `Database.swift`, because the SQL helpers are private. `db.audioDirectory` is the only owner of the audio folder path. Deleting a note deletes its WAV; `orphanedAudioFiles()` lists recordings that no note references.
 
-Cohere app integration is self-contained: the bundled backend script and setup script ship as `WhisperNotesLib` resources. Do not reference the separate `italian-transcriber` project.
+Markdown (`MarkdownSync.swift`): one-way export, written only after the database write succeeds. One file per note, `<folder>/<title> <first 8 id characters>.md`. Bump `MarkdownSync.layoutVersion` when naming changes; `rebuildIfOutdated` then regenerates the export at launch. The rebuild deletes only outdated copies of existing notes, recognised by the `id:` front-matter line. Folder operations never delete files the app did not write.
 
-`AudioRecorder.swift` uses `AVAudioEngine` input tap + `AVAudioConverter` to 16kHz mono Float32 and writes a 16-bit WAV. Keep the direct input tap; mixer-based capture produced silent recordings.
+Transcription:
+- `CohereBackend` holds the paths and decides from files alone whether the backend is usable: script, venv Python, and the venv stamp equal to the hash of the bundled `requirements.txt`. `WHISPER_NOTES_COHERE_PYTHON` overrides the Python path for tests.
+- `TranscriptionEngine` owns the worker (`cohere_transcribe.py --serve`, JSON Lines; the protocol is in the backend README). It starts on first use, runs one request at a time, fails a request on crash or timeout (120 s plus the audio length; none while the model downloads) and starts a fresh worker for the next one. It stops the worker after `idleShutdown` (5 minutes) and at quit.
+- `LineProcess` is the process layer; tests replace it with `FakeWorker`. Worker stderr goes to `worker.log`, never to an unread pipe.
+- Flow (`AppState+Transcription`): on Stop the note is created with its audio and empty text, then queued. Per-note state is in memory. The text editor of a note being transcribed is read-only. The result passes through `applyVocabulary(to:)`.
+- "auto" language resolves to Italian.
 
-Language: `SupportedLanguage.all` is the 14 Cohere languages plus `"auto"`. Cohere does not detect the language; `CohereService` maps `"auto"` to Italian. A stored language outside the list falls back to `"auto"` at launch.
+Audio: `AudioRecorder` taps the input node in the hardware format; `RecordingWriter` owns the converter and the WAV behind one lock and computes the level. Duration is the frames written. On `AVAudioEngineConfigurationChange` the recorder rebuilds the tap and continues in the same file. Each recording is `<UUID>.wav`, written straight into the audio folder. `AudioImporter` converts any readable audio or movie file to the same format on its own thread (never on the Swift concurrency pool: `copyNextSampleBuffer` blocks).
 
-Autosave: `AppState` owns the draft (title, content) of the selected note; it saves 3 s after the last edit, and at once on selection change, view disappear and app quit. A save writes only title and content onto the current note. Selection is by id (`selectedTranscriptionId`).
+Tests: Swift Testing. One instance and one temp folder per test (`TemporaryDirectory`), no shared state, no real `UserDefaults` (inject a suite or pass none). Swift Testing exports its own `Tag`: the test module aliases `Tag` to the app's type. The engine integration test runs only when `WHISPER_NOTES_COHERE_PYTHON` is set. Benchmarks run only through `make bench`.
 
-Key files:
-| File | Role |
-|------|------|
-| `AppState.swift` | Centralized state, settings, CRUD (transcriptions/folders/tags) |
-| `AppState+Transcription.swift` | Recording and transcription flow (extension; split out to keep both files under SwiftLint `--strict` 500-line / 400-type-body thresholds) |
-| `AudioRecorder.swift` | 16kHz mono capture, WAV persistence |
-| `CohereService.swift` | bundled backend subprocess and setup paths |
-| `Database.swift` | SQLite3 layer: WAL, FK, batch tag queries, preflight |
-| `MarkdownSync.swift` | `.md` writer with YAML frontmatter |
-| `Models.swift` | Transcription, Folder, Tag, SidebarSelection, Cohere languages |
-| `RecordingView.swift` | recording modal, folder commit, language override |
-| `SettingsView.swift` | Cohere backend status and setup command, language, notes folder |
-
-Targets: `WhisperNotesLib` = library + Cohere resources, `WhisperNotes` = thin `@main`, `WhisperNotesTests` = tests. `build.sh` must copy `WhisperNotes_WhisperNotesLib.bundle` into the `.app`.
+Targets: `WhisperNotesLib` (library and backend resources), `WhisperNotes` (thin `@main`), `WhisperNotesTests`.

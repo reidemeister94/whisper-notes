@@ -1,7 +1,12 @@
-# Sidebar Folder Not Appearing After Creation
+---
+type: decision
+description: Root cause of a new folder missing from the sidebar and from Finder, and the fix.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 2026-02-22__sidebar-folder-not-appearing.md
-> Status: Completed
+# Sidebar Folder Not Appearing After Creation
 
 ## Context
 

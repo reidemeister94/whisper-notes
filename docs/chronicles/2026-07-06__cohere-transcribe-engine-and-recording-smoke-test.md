@@ -1,7 +1,12 @@
-# Cohere Transcribe Engine & Recording Smoke Test
+---
+type: decision
+description: Why Cohere Transcribe was added as a bundled backend and why the recording smoke test exists.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 2026-07-06__cohere-transcribe-engine-and-recording-smoke-test.md
-> Status: Completed
+# Cohere Transcribe Engine & Recording Smoke Test
 
 ## Context
 

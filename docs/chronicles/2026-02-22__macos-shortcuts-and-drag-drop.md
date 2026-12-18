@@ -1,7 +1,12 @@
-# macOS Keyboard Shortcuts & Drag-and-Drop
+---
+type: decision
+description: Why the app has its keyboard shortcuts and how drag-and-drop between folders was designed.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 2026-02-22__macos-shortcuts-and-drag-drop.md
-> Status: Completed
+# macOS Keyboard Shortcuts & Drag-and-Drop
 
 ## Context
 

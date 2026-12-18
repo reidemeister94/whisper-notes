@@ -1,7 +1,12 @@
-# Test Coverage & Language Selection Feature
+---
+type: decision
+description: Why the library/executable split exists for tests and how the transcription language setting was added.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 2026-02-22__test-coverage-and-language-selection.md
-> Status: Completed
+# Test Coverage & Language Selection Feature
 
 ## Context
 

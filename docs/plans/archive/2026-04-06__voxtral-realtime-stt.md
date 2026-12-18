@@ -1,3 +1,12 @@
+---
+type: plan
+description: Plan to replace whisper.cpp with Voxtral Mini 4B Realtime through voxtral.c; dropped.
+status: obsolete
+archived: true
+work_status: completed
+obsolete_reason: 2026-12-06, Voxtral and whisper.cpp were removed and Cohere on MLX became the only engine.
+---
+
 # Implementation Plan: Replace whisper.cpp with Voxtral Mini 4B Realtime via voxtral.c
 
 ## WORKFLOW STATE

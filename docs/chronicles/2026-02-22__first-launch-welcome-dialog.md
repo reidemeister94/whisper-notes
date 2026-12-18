@@ -1,7 +1,12 @@
-# First-Launch Welcome Dialog (Apple-Style)
+---
+type: decision
+description: Why the first launch shows a welcome sheet before the language choice.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 2026-02-22__first-launch-welcome-dialog.md
-> Status: Completed
+# First-Launch Welcome Dialog (Apple-Style)
 
 ## Context
 
