@@ -6,18 +6,14 @@ import Testing
 /// Selection and the draft of the selected note: what the editor saves, and when.
 @MainActor
 final class AppStateDraftTests {
-    let dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
-    let tempDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("whisper-test-\(UUID().uuidString)")
+    let temp: TemporaryDirectory
+    let tempDir: URL
     let appState: AppState
 
-    init() {
-        appState = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir))
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(atPath: dbPath)
-        try? FileManager.default.removeItem(at: tempDir)
+    init() throws {
+        temp = try TemporaryDirectory()
+        tempDir = temp.url.appendingPathComponent("Notes")
+        appState = AppState(db: Database(path: temp.path("notes.db")), mdSync: MarkdownSync(baseURL: tempDir))
     }
 
     // MARK: - Selection

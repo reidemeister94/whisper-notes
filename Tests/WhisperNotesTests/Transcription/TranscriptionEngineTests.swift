@@ -61,8 +61,10 @@ struct TranscriptionEngineTests {
         let worker = try #require(workers.launched.first)
         worker.emit(#"{"id": 999, "ok": true, "text": "stray"}"#)
         // The two calls may reach the engine in either order; each must get the answer to its own audio.
+        try #require(!held.isEmpty)
         worker.answer(held[0], text: "answer for \(held[0].audio ?? "")")
         await eventually { held.count == 2 }
+        try #require(held.count > 1)
         worker.answer(held[1], text: "answer for \(held[1].audio ?? "")")
 
         #expect(try await first == "answer for /a.wav")
@@ -105,6 +107,7 @@ struct TranscriptionEngineTests {
         }
         let stale = try #require(workers.launched.first)
         #expect(stale.isTerminated)
+        try #require(!held.isEmpty)
         stale.answer(held[0], text: "late")
 
         workers.respond = { worker, request in worker.answer(request, text: "fresh") }

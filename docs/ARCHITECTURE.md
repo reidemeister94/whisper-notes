@@ -113,7 +113,7 @@ The first diagram shows how audio becomes text.
 flowchart TB
     views["<b>Views</b><br/>[SwiftUI]<br/>RecordingView, menu bar menu, status banners"]
     state["<b>AppState</b><br/>[ObservableObject, main actor]<br/>+Transcription, +Audio, +Vocabulary"]
-    capture["<b>QuickCapture</b><br/>[ObservableObject, Carbon hot key]<br/>Owns the one recorder, global shortcut"]
+    capture["<b>QuickCapture</b><br/>[ObservableObject, Carbon hot key]<br/>Runs every take, global shortcut"]
     recorder["<b>AudioRecorder</b><br/>[AVAudioEngine]<br/>Input tap, device changes"]
     writer["<b>RecordingWriter + SpeechSegmenter</b><br/>[AVAudioConverter, Accelerate]<br/>16 kHz WAV, level, speech segments"]
     preview["<b>LivePreview</b><br/>[ObservableObject]<br/>Draft text while recording"]
@@ -126,7 +126,8 @@ flowchart TB
     views -->|"actions"| state
     views -->|"start, stop"| capture
     state -->|"holds"| capture
-    capture -->|"a fresh recorder per take"| recorder
+    capture -->|"one recorder for the app"| recorder
+    capture -->|"a preview for a take the sheet shows"| preview
     recorder -->|"input buffers"| writer
     writer -->|"speech segments"| preview
     preview -->|"each segment, through AppState"| engine
@@ -142,7 +143,7 @@ flowchart TB
     class worker external
 ```
 
-`QuickCapture` exists so the app has exactly one recorder. The recording sheet, the global shortcut and the menu bar item all record through it, so two recordings can never run at once. Each take gets a fresh `AudioRecorder`, so no error from an earlier take lingers. The shortcut uses Carbon's `RegisterEventHotKey`, which sees only its own key combination, so macOS asks for neither Accessibility nor Input Monitoring access.
+`QuickCapture` runs every take, from start to saved note, on the app's one `AudioRecorder`, so two recordings can never run at once. The recording sheet, the global shortcut and the menu bar item all call the same `toggle()`. The sheet adds only the options of the take: while it is on screen it registers its title, folder and language, and it displays the shared state. The recorder alone knows whether the first-use microphone prompt is open, and it ignores every start until the user answers, so no second answer can turn on the microphone behind the user's back. The shortcut uses Carbon's `RegisterEventHotKey`, which sees only its own key combination, so macOS asks for neither Accessibility nor Input Monitoring access.
 
 `AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second. It also computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
 
@@ -194,12 +195,13 @@ Every write goes to SQLite first. Only when it succeeds does `MarkdownSync` writ
 
 ### From recording to text
 
-A recording starts in one of two ways: from the recording sheet, or from the global shortcut or the menu bar with no window. Both run the same steps on the same recorder. The note exists as soon as the user stops, with its audio and empty text. Transcription happens afterwards, in the background. Quitting in the middle loses nothing: the next launch shows the note as "Not transcribed yet" with a Transcribe button.
+A recording starts from the recording sheet, from the global shortcut or from the menu bar, with or without a window. All three call `QuickCapture`, which runs the same steps on the same recorder. The note exists as soon as the user stops, with its audio and empty text. Transcription happens afterwards, in the background. Quitting in the middle loses nothing: the next launch shows the note as "Not transcribed yet" with a Transcribe button.
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant Start as RecordingView or QuickCapture
+    participant Start as Sheet, shortcut or menu bar
+    participant Capture as QuickCapture
     participant Rec as AudioRecorder
     participant State as AppState
     participant Store as Database + MarkdownSync
@@ -207,46 +209,50 @@ sequenceDiagram
     participant Worker as Python worker
 
     User->>Start: ⌘N and Record, or ⌃⇧Space in any app
-    Start->>State: recordingSheetOpened()
+    Start->>Capture: toggle()
+    Capture->>State: recordingSheetOpened()
     State->>Engine: prepare(): load the model while the user speaks
-    Start->>Rec: startRecording(), with a start sound
+    Capture->>Rec: startRecording(), with a start sound
     Note over Rec: writes a new WAV in the Audio folder as it records
     User->>Start: Stop, or the shortcut again
-    Start->>Rec: stopRecording()
-    Rec-->>Start: Recording(url, duration)
-    Start->>State: saveRecording(title, folder, language): the sheet closes
+    Start->>Capture: toggle()
+    Capture->>Rec: stopRecording()
+    Rec-->>Capture: Recording(url, duration)
+    Capture->>State: saveRecording(title, folder, language): the sheet closes
     State->>Store: insert note with empty text, write .md
     State->>Engine: transcribe(audio, language, verbatim)
     Engine->>Worker: {"op":"transcribe", ...}
     Worker-->>Engine: {"ok":true, "text":"..."}
     Engine-->>State: text
     State->>Store: apply the vocabulary, update the note, rewrite .md
-    opt quick capture with the clipboard setting on
-        State-->>Start: the note's state clears: copy its text
+    opt no sheet on screen, clipboard setting on
+        State-->>Capture: the note's state clears: copy its text
     end
 ```
 
-The two ways differ only in what they pass to `saveRecording`. The sheet passes the title, folder and language the user chose. Quick capture passes a title such as "Recording 2026-12-18 15:30", no folder and the default language. A shortcut press while the sheet is open counts as a click on the sheet's record button, so the sheet's choices apply.
+Takes differ only in what `QuickCapture` passes to `saveRecording`, and that depends only on whether a sheet is on screen when the take is saved, not on who started or stopped it. With a sheet, the take gets the title, folder and language the user chose there, read at save time so edits made while recording count; a new folder name typed but not yet confirmed is created then. With no sheet, the take is a quick capture: a title such as "Recording 2026-12-18 15:30", no folder, the default language, and its text goes to the clipboard. So a take started by the shortcut and stopped in the sheet gets the sheet's choices, and a take started in the sheet and stopped by the shortcut does too. A recording the recorder had to stop on its own, for example because the input device went away, is saved the same way, once. Presses never go through the sheet, so they work with the main window closed.
 
 Per-note transcription state lives in memory only, in `AppState.transcriptionStates`: importing, transcribing, or failed with a message. A note with audio and empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so no typing can be overwritten by the result. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open `TranscribeSheet`, which lets the user pick a language and confirms before it replaces existing text.
 
-An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background. Only a complete WAV is attached to the note, so the database never points at a partial file.
+An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background into a hidden `.import-<note id>.wav` in the audio folder, which recovery never picks up, and renamed to an ordinary recording name only when complete. Only that complete WAV is attached to the note, so the database never points at a partial file. If the app quits mid-import, the next launch deletes the hidden file and the note it left with no audio and no text, as a failed import would, and asks the user to import the file again: the source file was never touched.
 
 ### Live preview while recording
 
-While the sheet records, it shows a draft of the text. The draft comes from short pieces of the recording, sent to the same warm worker as they finish.
+While the sheet shows a take, it shows a draft of the text. The draft comes from short pieces of the recording, sent to the same warm worker as they finish.
 
 ```mermaid
 sequenceDiagram
     participant Writer as RecordingWriter
     participant Seg as SpeechSegmenter
+    participant Capture as QuickCapture
     participant Preview as LivePreview
     participant Engine as TranscriptionEngine
     participant Sheet as RecordingView
 
     Writer->>Writer: convert a buffer to 16 kHz, append it to the WAV
     Writer->>Seg: the same samples
-    Seg-->>Preview: a segment, after 1.25 s of silence or at 12 s
+    Seg-->>Capture: a segment, after 1.25 s of silence or at 12 s
+    Capture->>Preview: the segment, only while a sheet shows the take
     Preview->>Engine: the segment as a temporary WAV, through AppState
     Engine-->>Preview: text, with the vocabulary applied
     Preview-->>Sheet: the draft grows
@@ -255,7 +261,7 @@ sequenceDiagram
 
 `SpeechSegmenter` looks at the samples in frames of 0.25 s. A frame is speech when its RMS is above 0.008, about -42 dBFS. A segment closes after 1.25 s of silence. Continuous speech is cut at 12 s, at the quietest frame of the last 6 s, so the draft keeps moving. A segment with less than 1.2 s of speech, such as a cough, is dropped.
 
-The draft is only a preview. The note's text always comes from one full pass over the whole file after Stop, so a word cut at a segment edge never reaches the note. The worker has no cancel, so Stop waits at most for the one segment in flight. Measured on an M4 Pro on 2026-12-18, a 6 s segment became text in 0.20 s, and the segmenting cost under 1 ms per minute of audio. A quick capture with no sheet still cuts segments and drops them. Without a ready backend the sheet records as before, with no preview.
+The draft is only a preview. The note's text always comes from one full pass over the whole file after Stop, so a word cut at a segment edge never reaches the note. The worker has no cancel, so Stop waits at most for the one segment in flight. Measured on an M4 Pro on 2026-12-18, a 6 s segment became text in 0.20 s, and the segmenting cost under 1 ms per minute of audio. `QuickCapture` creates the preview only for a take a sheet shows, including one the shortcut started before the sheet opened. A take with no sheet still cuts segments, but has no preview, so it sends no request to the worker. The preview holds its owner weakly: `AppState` holds `QuickCapture`, which holds the preview, so a strong reference back would keep all three alive. Without a ready backend the sheet records as before, with no preview.
 
 ### Worker lifecycle
 
@@ -451,4 +457,4 @@ duration: 113
 The transcribed text.
 ```
 
-The export is one-way: the app writes these files and never reads them. A rebuild makes the folder match the database. It writes every note at its current path and deletes only file names the app itself creates: a note's current file name found at another path, and, when it migrates the older layout, the note's old `<title>.md`. Any other file stays, even one that carries a note's id, because the user may have moved or renamed it, and another tool may share the vault. The app rebuilds at launch when `.whisper-notes-export` holds an older layout version, and whenever the user picks a new notes folder.
+The export is one-way: the app writes these files and never reads them. A rebuild makes the folder match the database. It writes every note at its current path and deletes only file names the app itself creates: a note's current file name found at another path, and, when it migrates the older layout, the note's old `<title>.md`. Any other file stays, even one that carries a note's id, because the user may have renamed it, and another tool may share the vault. A copy the user moved without renaming keeps the app's file name, so the rebuild cannot tell it from a stale export and removes it. The app rebuilds at launch when `.whisper-notes-export` holds an older layout version, and whenever the user picks a new notes folder.

@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import WhisperNotesLib
 
 struct FakeRequest: Decodable {
@@ -79,11 +80,18 @@ final class FakeWorker: WorkerProcess {
     }
 }
 
-/// Waits up to 5 s for a condition that background tasks make true.
+/// Waits for a condition that background tasks make true, and fails the test if it never does. The limit is
+/// generous: a loaded CI machine runs hundreds of tests at once on the main actor, and 5 s once timed out there.
 @MainActor
-func eventually(_ condition: () -> Bool) async {
-    let deadline = Date().addingTimeInterval(5)
-    while !condition(), Date() < deadline {
+func eventually(
+    within limit: TimeInterval = 60, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
+) async {
+    let deadline = Date().addingTimeInterval(limit)
+    while !condition() {
+        guard Date() < deadline else {
+            Issue.record("The condition was still false after \(Int(limit)) s.", sourceLocation: sourceLocation)
+            return
+        }
         try? await Task.sleep(for: .milliseconds(10))
     }
 }

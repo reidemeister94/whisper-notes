@@ -115,7 +115,7 @@ Everything happens on your Mac. Recording, transcription, search and storage nee
 
 **"Transcription is not set up yet" or "out of date".** Open Settings and click Run Setup. If the log says "uv not found", run `brew install uv` and try again. While setup runs, the status says it is setting up, and a transcription started meanwhile fails: click Retry once setup finishes.
 
-**The meter stays flat, or the sheet says "Microphone access denied".** Allow WhisperNotes in System Settings > Privacy & Security > Microphone. If access is allowed but the input is silent, choose the right input in System Settings > Sound. A quick capture with no access plays an error sound, and the menu bar shows a warning with the same advice.
+**The meter stays flat, or the sheet says "Microphone access is off".** Allow WhisperNotes in System Settings > Privacy & Security > Microphone. If access is allowed but the input is silent, choose the right input in System Settings > Sound. A quick capture with no access plays an error sound, and the menu bar shows a warning with the same advice.
 
 **The quick-capture shortcut does nothing.** If Settings says "macOS refused this shortcut", another app holds it: record a different one. If the menu bar shows a warning icon, open its menu to read the problem.
 

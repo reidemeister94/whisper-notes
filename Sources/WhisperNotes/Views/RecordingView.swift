@@ -3,19 +3,13 @@ import SwiftUI
 struct RecordingView: View {
     @EnvironmentObject var state: AppState
     @ObservedObject private var capture: LiveQuickCapture
-    @StateObject private var preview = LivePreview()
-    @State private var title = ""
-    @State private var selectedFolderId: UUID?
-    @State private var isCreatingFolder = false
-    @State private var newFolderName = ""
-    @State private var languageOverride: String?
-    @State private var errorMessage: String?
+    @StateObject private var options = TakeOptions()
     @Environment(\.dismiss) private var dismiss
 
     private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
     private let defaultLanguageSentinel = ""
 
-    /// The sheet shows the app's one recorder, so it and the global shortcut never record at once.
+    /// Every take runs in `QuickCapture`; the sheet supplies its options and shows its state.
     init(capture: LiveQuickCapture) {
         self.capture = capture
     }
@@ -30,25 +24,7 @@ struct RecordingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack {
-                Text("New Recording")
-                    .font(.headline)
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .disabled(recorder.isRecording)
-                .accessibilityLabel("Close")
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
+            header
 
             if !state.backendStatus.isReady {
                 BackendNotReadyBanner(status: state.backendStatus)
@@ -56,76 +32,10 @@ struct RecordingView: View {
                     .padding(.bottom, 12)
             }
 
-            // Form
             VStack(spacing: 20) {
-                // Title
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Title")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    TextField("Enter a title...", text: $title)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                // Folder
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Folder")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    if isCreatingFolder {
-                        HStack {
-                            TextField("New folder name...", text: $newFolderName)
-                                .textFieldStyle(.roundedBorder)
-                                .onSubmit {
-                                    commitPendingFolderCreation()
-                                }
-                            Button("Cancel") {
-                                isCreatingFolder = false
-                                selectedFolderId = nil
-                            }
-                            .controlSize(.small)
-                        }
-                    } else {
-                        Picker("Folder", selection: $selectedFolderId) {
-                            Text("No Folder").tag(nil as UUID?)
-                            ForEach(state.folders) { folder in
-                                Text(folder.name).tag(folder.id as UUID?)
-                            }
-                            Divider()
-                            Label("New Folder...", systemImage: "folder.badge.plus")
-                                .tag(newFolderSentinel as UUID?)
-                        }
-                        .labelsHidden()
-                        .onChange(of: selectedFolderId) { _, newValue in
-                            if newValue == newFolderSentinel {
-                                selectedFolderId = nil
-                                isCreatingFolder = true
-                            }
-                        }
-                    }
-                }
-                // Language override
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Language")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-
-                    Picker("Language", selection: Binding(
-                        get: { languageOverride ?? defaultLanguageSentinel },
-                        set: { newValue in
-                            languageOverride = newValue == defaultLanguageSentinel ? nil : newValue
-                        }
-                    )) {
-                        Text("Default (\(defaultLanguageName))")
-                            .tag(defaultLanguageSentinel)
-                        Divider()
-                        ForEach(SupportedLanguage.all) { lang in
-                            Text("\(lang.name) (\(lang.code))").tag(lang.code)
-                        }
-                    }
-                    .labelsHidden()
-                }
+                titleField
+                folderField
+                languageField
             }
             .padding(.horizontal, 24)
 
@@ -135,24 +45,12 @@ struct RecordingView: View {
 
             Spacer()
 
-            if !preview.text.isEmpty {
-                LivePreviewText(text: preview.text)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 12)
+            if let preview = capture.preview {
+                LivePreviewText(preview: preview)
             }
 
-            // Errors
-            if recorder.permissionDenied {
-                Label(
-                    "Microphone access denied. Check System Settings.",
-                    systemImage: "mic.slash"
-                )
-                .font(.caption)
-                .foregroundStyle(.red)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
-            } else if let error = recorder.errorMessage ?? errorMessage {
-                Text(error)
+            if let problem = capture.problem {
+                Text(problem)
                     .font(.caption)
                     .foregroundStyle(.red)
                     .padding(.horizontal, 24)
@@ -162,28 +60,102 @@ struct RecordingView: View {
         .frame(width: 420, height: 620)
         // Esc and the close button do nothing while recording; Stop is the one way out, and it saves.
         .interactiveDismissDisabled(recorder.isRecording)
-        .onDisappear {
-            // Any other way the sheet closes must neither leave the microphone on nor drop the audio.
-            if recorder.isRecording {
-                stopAndTranscribe()
+        .onAppear { capture.showSheet(options) }
+        .onDisappear { capture.sheetClosed(options) }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("New Recording")
+                .font(.headline)
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .disabled(recorder.isRecording)
+            .accessibilityLabel("Close")
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 12)
+    }
+
+    private var titleField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Title")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+            TextField("Enter a title...", text: $options.title)
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    private var folderField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Folder")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            if options.newFolderName != nil {
+                HStack {
+                    TextField("New folder name...", text: Binding(
+                        get: { options.newFolderName ?? "" },
+                        set: { options.newFolderName = $0 }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit {
+                        options.commitNewFolder(in: state)
+                    }
+                    Button("Cancel") {
+                        options.newFolderName = nil
+                        options.folderId = nil
+                    }
+                    .controlSize(.small)
+                }
+            } else {
+                Picker("Folder", selection: $options.folderId) {
+                    Text("No Folder").tag(nil as UUID?)
+                    ForEach(state.folders) { folder in
+                        Text(folder.name).tag(folder.id as UUID?)
+                    }
+                    Divider()
+                    Label("New Folder...", systemImage: "folder.badge.plus")
+                        .tag(newFolderSentinel as UUID?)
+                }
+                .labelsHidden()
+                .onChange(of: options.folderId) { _, newValue in
+                    if newValue == newFolderSentinel {
+                        options.folderId = nil
+                        options.newFolderName = ""
+                    }
+                }
             }
         }
-        .onChange(of: recorder.interruptedRecording) { _, recording in
-            if let recording {
-                commitPendingFolderCreation()
-                transcribe(recording)
+    }
+
+    private var languageField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Language")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            Picker("Language", selection: Binding(
+                get: { options.language ?? defaultLanguageSentinel },
+                set: { options.language = $0 == defaultLanguageSentinel ? nil : $0 }
+            )) {
+                Text("Default (\(defaultLanguageName))")
+                    .tag(defaultLanguageSentinel)
+                Divider()
+                ForEach(SupportedLanguage.all) { lang in
+                    Text("\(lang.name) (\(lang.code))").tag(lang.code)
+                }
             }
-        }
-        // The global shortcut, pressed while the sheet is open, works like the record button.
-        .onChange(of: capture.sheetToggleRequests) {
-            toggleRecording()
-        }
-        .onAppear {
-            state.recordingSheetOpened()
-            startPreview()
-            let df = DateFormatter()
-            df.dateFormat = "yyyy-MM-dd HH:mm"
-            title = "Recording \(df.string(from: Date()))"
+            .labelsHidden()
         }
     }
 
@@ -213,10 +185,9 @@ struct RecordingView: View {
             }
             .frame(width: 72, height: 72)
             .contentShape(Circle())
-            .opacity(recorder.permissionDenied ? 0.45 : 1)
+            .opacity(recorder.permissionDenied || recorder.isAwaitingPermission ? 0.45 : 1)
             .onTapGesture {
-                guard !recorder.permissionDenied else { return }
-                toggleRecording()
+                capture.toggle()
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -227,77 +198,35 @@ struct RecordingView: View {
                     : "Starts audio recording"
             )
             .accessibilityAction {
-                toggleRecording()
+                capture.toggle()
             }
 
-            if recorder.isQuiet {
-                Text("No sound detected. Check the input device in System Settings > Sound.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(recorder.isRecording ? "Click to stop" : "Click to record")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
+            Text(controlHint)
+                .font(.caption)
+                .foregroundStyle(recorder.isQuiet ? .secondary : .tertiary)
         }
     }
 
-    /// Without a ready backend there is no preview, and the sheet records exactly as before.
-    private func startPreview() {
-        if state.backendStatus.isReady {
-            let state = state
-            preview.start { url in try await state.transcribePreview(of: url, language: languageOverride) }
-        }
-        attachPreview()
-    }
-
-    /// Quick capture gives each take a fresh recorder, so the preview attaches to the one about to record, and
-    /// to a take the global shortcut started before the sheet opened.
-    private func attachPreview() {
-        recorder.onSegment = preview.add
-    }
-
-    private func commitPendingFolderCreation() {
-        guard isCreatingFolder, !newFolderName.isEmpty else { return }
-        let folder = state.createFolder(name: newFolderName)
-        selectedFolderId = folder.id
-        newFolderName = ""
-        isCreatingFolder = false
-    }
-
-    private func toggleRecording() {
-        if recorder.isRecording {
-            stopAndTranscribe()
-        } else {
-            commitPendingFolderCreation()
-            attachPreview()
-            recorder.startRecording()
-        }
-    }
-
-    private func stopAndTranscribe() {
-        commitPendingFolderCreation()
-
-        guard let recording = recorder.stopRecording() else {
-            errorMessage = "No audio recorded"
-            return
-        }
-        transcribe(recording)
-    }
-
-    /// Saves the note and closes the sheet at once; the text follows in the background.
-    private func transcribe(_ recording: Recording) {
-        preview.stop()
-        let finalTitle = title.isEmpty ? "Untitled Recording" : title
-        state.saveRecording(recording, title: finalTitle, folderId: selectedFolderId, language: languageOverride)
+    private var controlHint: String {
+        if recorder.isAwaitingPermission { return "Allow the microphone to start recording." }
+        if recorder.isQuiet { return "No sound detected. Check the input device in System Settings > Sound." }
+        return recorder.isRecording ? "Click to stop" : "Click to record"
     }
 }
 
 /// The preview as a draft: secondary text that follows the latest words.
 struct LivePreviewText: View {
-    let text: String
+    @ObservedObject var preview: LivePreview
 
     var body: some View {
+        if !preview.text.isEmpty {
+            draft(preview.text)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private func draft(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Preview")
                 .font(.caption)

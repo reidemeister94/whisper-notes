@@ -11,8 +11,8 @@ final class LivePreview: ObservableObject {
 
     private let directory: URL
     private var transcriber: Transcriber?
-    private var pending: [[Float]] = []
-    private var isTranscribing = false
+    private(set) var pending: [[Float]] = []
+    private(set) var isTranscribing = false
 
     init(directory: URL = FileManager.default.temporaryDirectory) {
         self.directory = directory

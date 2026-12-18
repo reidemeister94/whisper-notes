@@ -7,6 +7,17 @@ struct Recording: Equatable {
     let duration: TimeInterval
 }
 
+/// The microphone permission; tests replace it so they never show the system prompt.
+struct MicrophoneAccess {
+    var status: () -> AVAuthorizationStatus
+    var request: (@escaping @Sendable (Bool) -> Void) -> Void
+
+    static let system = MicrophoneAccess(
+        status: { AVCaptureDevice.authorizationStatus(for: .audio) },
+        request: { AVCaptureDevice.requestAccess(for: .audio, completionHandler: $0) }
+    )
+}
+
 @MainActor
 final class AudioRecorder: ObservableObject {
     /// Seconds of silence after which the sheet suggests checking the microphone.
@@ -20,6 +31,8 @@ final class AudioRecorder: ObservableObject {
     /// The input has been near silence for `quietHintDelay` seconds.
     @Published private(set) var isQuiet = false
     @Published private(set) var permissionDenied = false
+    /// The first-use microphone prompt is open.
+    @Published private(set) var isAwaitingPermission = false
     /// Why the last recording could not start or had to stop, for display.
     @Published private(set) var errorMessage: String?
     /// Set when capture had to stop on its own; holds the audio recorded until then.
@@ -33,29 +46,39 @@ final class AudioRecorder: ObservableObject {
     private var configurationObserver: NSObjectProtocol?
 
     private let directory: URL
+    private let access: MicrophoneAccess
 
     /// Recordings are written to `directory`, one uniquely named WAV each.
-    init(directory: URL = FileManager.default.temporaryDirectory) {
+    init(directory: URL = FileManager.default.temporaryDirectory, access: MicrophoneAccess = .system) {
         self.directory = directory
+        self.access = access
     }
 
     func makeRecordingURL() -> URL {
         directory.appendingPathComponent("\(UUID().uuidString).wav")
     }
 
+    /// Does nothing while recording or while the prompt is open: a second request would leave a second answer
+    /// to start the microphone.
     func startRecording() {
+        guard !isRecording, !isAwaitingPermission else { return }
         errorMessage = nil
         interruptedRecording = nil
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        permissionDenied = false
+        switch access.status() {
         case .authorized:
             beginRecording()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .audio) { granted in
-                Task { @MainActor in
+            isAwaitingPermission = true
+            // Weak: a recorder freed while the prompt is open must not come back to record when the user answers.
+            access.request { [weak self] granted in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    isAwaitingPermission = false
                     if granted {
-                        self.beginRecording()
+                        beginRecording()
                     } else {
-                        self.permissionDenied = true
+                        permissionDenied = true
                     }
                 }
             }

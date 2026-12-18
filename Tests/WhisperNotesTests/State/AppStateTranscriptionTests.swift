@@ -53,6 +53,7 @@ final class AppStateTranscriptionTests {
         #expect(appState.transcriptionStates[id] == .transcribing)
 
         await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
         try #require(workers.launched.first).answer(held[0], text: "ciao")
         await eventually { appState.transcriptionStates[id] == nil }
 
@@ -94,6 +95,7 @@ final class AppStateTranscriptionTests {
 
         appState.draftTitle = "Renamed"
         await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
         try #require(workers.launched.first).answer(held[0], text: "testo")
         await eventually { appState.transcriptionStates[id] == nil }
 
@@ -168,6 +170,7 @@ final class AppStateTranscriptionTests {
 
         try appState.deleteTranscription(#require(note(id)))
         await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
         try #require(workers.launched.first).answer(held[0], text: "orphan")
         await eventually { appState.transcriptionStates[id] == nil }
 

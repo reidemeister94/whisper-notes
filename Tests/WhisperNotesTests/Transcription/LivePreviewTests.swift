@@ -20,10 +20,12 @@ final class LivePreviewTests {
         (0 ..< Int(seconds * 16000)).map { Float(0.2 * sin(Double($0) / 5)) }
     }
 
-    /// A transcriber that waits until the test answers it, as the worker does.
+    /// A transcriber that waits until the test answers it, as the worker does. Weak: the preview keeps its
+    /// transcriber, and a strong capture would keep this test and its temp folder alive forever.
     private func holdingTranscriber() -> LivePreview.Transcriber {
-        { url in
-            self.calls.append(url)
+        { [weak self] url in
+            guard let self else { throw CancellationError() }
+            calls.append(url)
             return try await withCheckedThrowingContinuation { self.held.append($0) }
         }
     }
@@ -54,11 +56,13 @@ final class LivePreviewTests {
         preview.add(segment())
         preview.add(segment())
         await eventually { held.count == 1 }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(preview.pending.count == 1)
         #expect(calls.count == 1)
 
+        try #require(!held.isEmpty)
         held[0].resume(returning: "uno")
         await eventually { held.count == 2 }
+        try #require(held.count > 1)
         held[1].resume(returning: "due")
         await eventually { preview.text == "uno due" }
         #expect(preview.text == "uno due")
@@ -85,10 +89,12 @@ final class LivePreviewTests {
 
         preview.stop()
         preview.add(segment())
+        try #require(!held.isEmpty)
         held[0].resume(returning: "troppo tardi")
-        await eventually { tempFiles.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventually { !preview.isTranscribing }
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(preview.text.isEmpty)
         #expect(calls.count == 1)
         #expect(tempFiles.isEmpty)
@@ -100,20 +106,23 @@ final class LivePreviewTests {
         preview.add(segment())
         await eventually { held.count == 1 }
 
+        try #require(!held.isEmpty)
         held[0].resume(throwing: TranscriptionEngineError.workerExited(1))
-        await eventually { tempFiles.isEmpty }
-        try await Task.sleep(for: .milliseconds(50))
+        await eventually { !preview.isTranscribing }
         preview.add(segment())
-        try await Task.sleep(for: .milliseconds(50))
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(calls.count == 1)
+        #expect(tempFiles.isEmpty)
         #expect(preview.text.isEmpty)
     }
 
-    @Test func withoutStartSegmentsAreIgnored() async throws {
+    @Test func withoutStartSegmentsAreIgnored() {
         preview.add(segment())
-        try await Task.sleep(for: .milliseconds(50))
 
+        #expect(!preview.isTranscribing)
+        #expect(preview.pending.isEmpty)
         #expect(tempFiles.isEmpty)
         #expect(preview.text.isEmpty)
     }
@@ -137,7 +146,7 @@ final class LivePreviewEngineTests {
     @Test func thePreviewUsesTheLanguageAndStyleOfTheRecording() async throws {
         appState.transcriptStyle = .verbatim
         appState.language = "de"
-        preview.start { try await self.appState.transcribePreview(of: $0, language: "en") }
+        preview.start { [appState] in try await appState.transcribePreview(of: $0, language: "en") }
         preview.add(segment)
         await eventually { !preview.text.isEmpty }
 
@@ -146,7 +155,7 @@ final class LivePreviewEngineTests {
         #expect(request.verbatim == true)
 
         let fallback = LivePreview(directory: temp.url)
-        fallback.start { try await self.appState.transcribePreview(of: $0, language: nil) }
+        fallback.start { [appState] in try await appState.transcribePreview(of: $0, language: nil) }
         fallback.add(segment)
         await eventually { workers.requests.count == 2 }
         #expect(workers.requests.last?.language == "de")
@@ -155,7 +164,7 @@ final class LivePreviewEngineTests {
     @Test func atStopTheNoteWaitsOnlyForThePreviewInFlight() async throws {
         var held: [FakeRequest] = []
         workers.respond = { _, request in held.append(request) }
-        preview.start { try await self.appState.transcribePreview(of: $0, language: nil) }
+        preview.start { [appState] in try await appState.transcribePreview(of: $0, language: nil) }
         for _ in 0 ..< 3 {
             preview.add(segment)
         }
@@ -167,8 +176,10 @@ final class LivePreviewEngineTests {
         try Data("RIFF".utf8).write(to: audio)
         appState.saveRecording(Recording(url: audio, duration: 3), title: "Memo", folderId: nil, language: nil)
         let worker = try #require(workers.launched.first)
+        try #require(!held.isEmpty)
         worker.answer(held[0], text: "anteprima")
         await eventually { held.count == 2 }
+        try #require(held.count > 1)
         #expect(held[1].audio == audio.path)
         worker.answer(held[1], text: "testo finale")
         await eventually { appState.transcriptionStates.isEmpty }

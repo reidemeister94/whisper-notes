@@ -32,10 +32,11 @@ Drag-and-drop:
 
 Recording UI:
 - The main record control uses a stable `ZStack` with tap handling on the whole control; keep the large hit target when changing styling.
-- Before starting or stopping, commit pending new-folder text so clicking the record button does not lose folder creation.
-- Everything after stop goes through one function, `transcribe(_ recording:)`, called by Stop and by an interrupted recording. The sheet closes at once; the note shows the transcription state.
-- The sheet cannot be dismissed while recording; if it disappears anyway, it stops and saves.
-- The sheet shows the shared recorder of `QuickCapture`; a shortcut press while it is open runs the sheet's own record and stop code, so title, folder and language apply.
+- The record control calls `QuickCapture.toggle()`, like the shortcut and the menu bar. The sheet only supplies `TakeOptions` and shows the shared state; it never starts, stops or saves a take itself.
+- A take is saved with the sheet's title, folder and language when a sheet is on screen at save time, whoever started or stopped it; a new-folder name still being typed is created then. With no sheet it gets a dated title, no folder and the default language.
+- Everything after stop goes through `QuickCapture`'s one save, for Stop from any entry point and for an interrupted recording. The sheet closes at once; the note shows the transcription state.
+- The sheet cannot be dismissed while recording; if it disappears anyway, `QuickCapture` stops and saves.
+- While the microphone prompt is open the record control is dimmed, says so, and presses do nothing.
 - The live preview text under the controls is a draft in secondary style; it must never delay Stop.
 - When the backend is not ready the sheet says so with "Open Settings" and still records.
 
