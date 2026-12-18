@@ -118,7 +118,9 @@ struct TranscriptionDetailView: View {
                 NSPasteboard.general.setString(draft.content, forType: .string)
             }
             MoveToFolderMenu(ids: [transcription.id])
-            Button("Show in Finder") { openInFinder() }
+            Button("Show Markdown File in Finder") { reveal(markdownURL) }
+            Button("Show Audio File in Finder") { reveal(state.audioURL(for: transcription)) }
+                .disabled(state.audioURL(for: transcription) == nil)
             Button("Transcribe Again\u{2026}") {
                 state.transcriptionRequestNoteId = transcription.id
             }
@@ -138,11 +140,14 @@ struct TranscriptionDetailView: View {
         draft.content.split(whereSeparator: \.isWhitespace).count
     }
 
-    private func openInFinder() {
-        var dir = URL(fileURLWithPath: state.notesPath)
-        if let folder = state.folderName(for: transcription.folderId) {
-            dir = dir.appendingPathComponent(folder)
-        }
-        NSWorkspace.shared.open(dir)
+    private var markdownURL: URL {
+        state.mdSync.fileURL(for: transcription, folderName: state.folderName(for: transcription.folderId))
+    }
+
+    /// Selects the file itself in Finder, so the user lands on this note and not on a folder of files.
+    private func reveal(_ url: URL?) {
+        guard let url else { return }
+        state.flushDraft()
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }
