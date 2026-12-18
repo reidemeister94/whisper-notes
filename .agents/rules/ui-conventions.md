@@ -18,6 +18,8 @@ Keyboard shortcuts (defined as `CommandGroup` in `WhisperNotesApp.swift`):
 | Cmd+Delete | Delete selected item (with confirmation) |
 | Cmd+F | Focus search field |
 | Cmd+D | Toggle favorite on selected transcription |
+| Cmd+Shift+I | Import Audio |
+| Control+Shift+Space (global, set in Settings) | Start or stop a quick capture |
 
 Actions that modify `@FocusState` from menu commands use a counter-trigger (`searchFocusTrigger += 1`), never a boolean — avoids `@FocusState` race conditions.
 
@@ -25,6 +27,7 @@ Drag-and-drop:
 - `Transcription` conforms to `Transferable` via `ProxyRepresentation(exporting: \.id.uuidString)`.
 - Transcription rows use `.draggable(transcription)`; folder rows and "Uncategorized" use `.dropDestination(for: String.self)`.
 - Drop handling is centralized in `AppState.handleDrop(uuidStrings:targetFolderId:)`.
+- The notes list also accepts audio and movie files dropped from Finder (file URLs); they are imported, never confused with the note payload.
 - The "Uncategorized" sentinel is `SidebarSelection.uncategorizedFolderID` — use this constant, never the raw UUID string.
 
 Recording UI:
@@ -32,6 +35,8 @@ Recording UI:
 - Before starting or stopping, commit pending new-folder text so clicking the record button does not lose folder creation.
 - Everything after stop goes through one function, `transcribe(_ recording:)`, called by Stop and by an interrupted recording. The sheet closes at once; the note shows the transcription state.
 - The sheet cannot be dismissed while recording; if it disappears anyway, it stops and saves.
+- The sheet shows the shared recorder of `QuickCapture`; a shortcut press while it is open runs the sheet's own record and stop code, so title, folder and language apply.
+- The live preview text under the controls is a draft in secondary style; it must never delay Stop.
 - When the backend is not ready the sheet says so with "Open Settings" and still records.
 
 Transcription state UI: the list row and the detail view show a spinner, "Downloading the transcription model", or the error with Retry. The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
@@ -40,5 +45,9 @@ Settings UI:
 - Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `MarkdownSync` creates its folder and a typed path would create one per keystroke; a new folder receives every note.
 - The backend section shows one status line, "Run Setup" with live output, and the copyable command as fallback.
 - Vocabulary rows save on Enter, on focus change and when the row disappears; an invalid edit returns to the saved value with the reason below the row.
+
+Player: `AudioPlayerBar` sits next to the editor and handles Space only when the bar has focus, so a typed space stays a space.
+
+Menu bar: `MenuBarExtra` shows the capture state and problems (denied microphone, recorder error, backend not ready) with a warning icon; the app keeps its Dock icon and stays alive when the window closes. The main `WindowGroup` has the id `"main"` so "Open WhisperNotes" reopens it.
 
 `TextEditor` exposes the selected text only from macOS 15; do not build features on the selection while the target is macOS 14.

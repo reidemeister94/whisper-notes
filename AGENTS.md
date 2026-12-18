@@ -14,6 +14,8 @@ Use the `development-skills` plugin for project work. Shared files are in Englis
 - A note is created on Stop, before transcription. Per-note transcription state is in memory only: a note with audio and empty text is "not transcribed".
 - Assigning `AppState.notesPath`, `language` or another setting persists at once. The smoke test (`--cohere-recording-smoke-test`) runs on throwaway data and must never assign them: it once replaced the owner's notes folder.
 - `AudioRecorder` taps the input node in the hardware format and converts to 16 kHz mono; never capture through a mixer (it recorded silence).
+- Source folders by area: `State`, `Persistence`, `Audio`, `Transcription`, `Views`; tests mirror them.
+- The live preview during recording is a draft only: the note text always comes from one full pass after Stop.
 - `AppState.swift` and `Database.swift` are close to SwiftLint's 500-line limit: new features go in extension files. Schema changes go in `Database.migrations`.
 - `Tools/build-app` must copy `WhisperNotes_WhisperNotesLib.bundle` into the app and verify `CohereBackend/cohere_transcribe.py`.
 

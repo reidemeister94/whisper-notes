@@ -22,7 +22,7 @@ Where to find each kind of knowledge in this repository.
 
 ## Why a decision was made
 
-Decision records are in [`chronicles/`](chronicles/), one file per decision, named `YYYY-MM-DD__<slug>.md` with no number. Read the newest record on a topic first: it links the older one it changes. The current engine, worker and note flow are in [2026-12-18 Transcribe 2](chronicles/2026-12-18__transcribe-2-worker-and-background-flow.md); the build setup and folder layout in [2026-12-18 build and tests](chronicles/2026-12-18__command-line-tools-build-and-swift-testing.md); editing, Markdown naming, database and recorder in [2026-12-18 hardening](chronicles/2026-12-18__editing-persistence-and-recorder-hardening.md).
+Decision records are in [`chronicles/`](chronicles/), one file per decision, named `YYYY-MM-DD__<slug>.md` with no number. Read the newest record on a topic first: it links the older one it changes. The current engine, worker and note flow are in [2026-12-18 Transcribe 2](chronicles/2026-12-18__transcribe-2-worker-and-background-flow.md); the build setup and folder layout in [2026-12-18 build and tests](chronicles/2026-12-18__command-line-tools-build-and-swift-testing.md); editing, Markdown naming, database and recorder in [2026-12-18 hardening](chronicles/2026-12-18__editing-persistence-and-recorder-hardening.md); quick capture, live preview, import and recovery in [2026-12-18 quick capture](chronicles/2026-12-18__quick-capture-live-preview-and-import.md).
 
 ## How a task was carried out
 
