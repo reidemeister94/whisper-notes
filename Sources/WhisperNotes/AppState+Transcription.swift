@@ -63,7 +63,7 @@ extension AppState {
     /// Transcribes the note's stored audio; the text replaces the note's content when it arrives.
     func transcribe(noteId: UUID, language: String) {
         guard transcriptionStates[noteId] != .transcribing,
-              let filename = transcriptions.first(where: { $0.id == noteId })?.audioFilename
+              let audio = transcriptions.first(where: { $0.id == noteId }).flatMap(audioURL(for:))
         else { return }
         // Pending edits are saved now; the editor stays read-only until the text arrives.
         if selectedTranscriptionId == noteId {
@@ -75,7 +75,6 @@ extension AppState {
             return
         }
         transcriptionStates[noteId] = .transcribing
-        let audio = db.audioDirectory.appendingPathComponent(filename)
         let verbatim = transcriptStyle == .verbatim
         Task {
             do {

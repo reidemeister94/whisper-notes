@@ -138,6 +138,14 @@ struct TranscriptionDetailView: View {
 
             Divider()
 
+            // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
+            if let audio = state.audioURL(for: transcription) {
+                AudioPlayerBar(url: audio)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                Divider()
+            }
+
             TranscriptionStatusBanner(note: transcription)
 
             // Content editor
