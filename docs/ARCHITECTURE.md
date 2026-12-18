@@ -230,7 +230,7 @@ The two ways differ only in what they pass to `saveRecording`. The sheet passes 
 
 Per-note transcription state lives in memory only, in `AppState.transcriptionStates`: importing, transcribing, or failed with a message. A note with audio and empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so no typing can be overwritten by the result. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open `TranscribeSheet`, which lets the user pick a language and confirms before it replaces existing text.
 
-An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background. Only a complete WAV is attached to the note, so the database never points at a partial file.
+An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background into a hidden `.import-<note id>.wav` in the audio folder, which recovery never picks up, and renamed to an ordinary recording name only when complete. Only that complete WAV is attached to the note, so the database never points at a partial file. If the app quits mid-import, the next launch deletes the hidden file and the note it left with no audio and no text, as a failed import would, and asks the user to import the file again: the source file was never touched.
 
 ### Live preview while recording
 

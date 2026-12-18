@@ -104,6 +104,19 @@ final class AppStateAudioTests {
         #expect(workers.requests.isEmpty)
     }
 
+    /// Recovery takes every WAV no note references; a half-converted import must never be one of them.
+    @Test func anImportInProgressWritesAFileRecoveryNeverTakes() async throws {
+        try appState.importAudio([writeTone("Team call.wav")])
+        let id = try #require(appState.selectedTranscriptionId)
+
+        #expect(FileManager.default.fileExists(atPath: appState.partialImportURL(for: id).path))
+        #expect(appState.db.orphanedAudioFiles().isEmpty)
+        await eventually { appState.transcriptionStates.isEmpty }
+
+        let stored = try #require(note(id)?.audioFilename)
+        #expect(storedAudio == [stored])
+    }
+
     // MARK: - Recovery
 
     @Test func anInterruptedRecordingBecomesANoteAndIsTranscribed() async throws {
@@ -123,6 +136,26 @@ final class AppStateAudioTests {
         #expect(recovered.content == "text of \(folder.appendingPathComponent("crashed.wav").path)")
         #expect(appState.transcriptions.count == 2)
         #expect(Set(storedAudio) == ["crashed.wav", "empty.wav", "kept.wav"])
+    }
+
+    /// The state a quit leaves 20 minutes into converting a one-hour file: the import's note with no audio and no
+    /// text, and half the audio in the import's file.
+    @Test func anImportInterruptedByAQuitIsRemovedAtLaunchAndNotRecovered() throws {
+        let folder = appState.db.audioDirectory
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = try #require(appState.createTranscription(
+            title: "meeting", content: "", folderId: nil, duration: 0, audioFilename: nil
+        ))
+        try AudioFixtures.writeInterruptedRecording(to: appState.partialImportURL(for: id), seconds: 2)
+        let typed = try #require(appState.createTranscription(
+            title: "Typed", content: "", folderId: nil, duration: 0, audioFilename: nil
+        ))
+
+        appState.recoverInterruptedRecordings()
+
+        #expect(appState.transcriptions.map(\.id) == [typed])
+        #expect(storedAudio.isEmpty)
+        #expect(appState.errorMessage?.contains("meeting") == true)
     }
 
     @Test func onlyAudioAndMovieFilesAreDropped() throws {

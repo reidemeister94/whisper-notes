@@ -18,6 +18,7 @@ extension AppState {
     /// Runs at launch, before any recording starts: a WAV no note references was left by a crash or a force-quit.
     /// Each one with audio becomes a note and is transcribed. Nothing is deleted: a file that cannot be read stays.
     func recoverInterruptedRecordings() {
+        removeInterruptedImports()
         for name in db.orphanedAudioFiles() {
             let url = db.audioDirectory.appendingPathComponent(name)
             guard let duration = try? WAVRecovery.repair(url) else { continue }
@@ -30,7 +31,30 @@ extension AppState {
         }
     }
 
+    /// A quit during an import leaves its partial file and its note with no audio and no text. Both go, as after a
+    /// failed import; the source file is untouched, so the message asks to import it again.
+    private func removeInterruptedImports() {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: db.audioDirectory.path)) ?? []
+        var titles: [String] = []
+        for name in names where name.hasPrefix(".import-") {
+            try? FileManager.default.removeItem(at: db.audioDirectory.appendingPathComponent(name))
+            let id = UUID(uuidString: String(name.dropFirst(".import-".count).dropLast(".wav".count)))
+            guard let note = transcriptions.first(where: { $0.id == id }), note.audioFilename == nil, note.content.isEmpty
+            else { continue }
+            deleteTranscription(note)
+            titles.append(note.title)
+        }
+        guard !titles.isEmpty else { return }
+        errorMessage = "The app quit while importing \(titles.joined(separator: ", ")). Import the files again."
+    }
+
     // MARK: - Import
+
+    /// An import converts into this hidden file, which recovery skips, and renames it once complete. The name holds
+    /// the note's id, so a launch after a quit finds both the partial file and the note it left empty.
+    func partialImportURL(for id: UUID) -> URL {
+        db.audioDirectory.appendingPathComponent(".import-\(id.uuidString).wav")
+    }
 
     public func chooseAudioToImport() {
         let panel = NSOpenPanel()
@@ -53,24 +77,28 @@ extension AppState {
     /// Each file becomes a note at once. Its audio is attached only once fully converted, so the database never
     /// references a partial file; then the note is transcribed in the background.
     func importAudio(_ urls: [URL]) {
+        try? FileManager.default.createDirectory(at: db.audioDirectory, withIntermediateDirectories: true)
         for source in urls {
             guard let id = createTranscription(
                 title: source.deletingPathExtension().lastPathComponent,
                 content: "", folderId: selectedFolderId, duration: 0, audioFilename: nil
             ) else { continue }
+            // At once, not when the conversion starts writing: a quit before then must also be found at launch.
+            FileManager.default.createFile(atPath: partialImportURL(for: id).path, contents: nil)
             transcriptionStates[id] = .importing
             Task { await finishImport(of: source, into: id) }
         }
     }
 
     private func finishImport(of source: URL, into id: UUID) async {
+        let partial = partialImportURL(for: id)
         let filename = "\(UUID().uuidString).wav"
-        let destination = db.audioDirectory.appendingPathComponent(filename)
         let duration: TimeInterval
         do {
-            try FileManager.default.createDirectory(at: db.audioDirectory, withIntermediateDirectories: true)
-            duration = try await AudioImporter.convert(source, to: destination)
+            duration = try await AudioImporter.convert(source, to: partial)
+            try FileManager.default.moveItem(at: partial, to: db.audioDirectory.appendingPathComponent(filename))
         } catch {
+            try? FileManager.default.removeItem(at: partial)
             transcriptionStates[id] = nil
             if let note = transcriptions.first(where: { $0.id == id }) {
                 deleteTranscription(note)
@@ -82,7 +110,7 @@ extension AppState {
         transcriptionStates[id] = nil
         guard var note = transcriptions.first(where: { $0.id == id }) else {
             // Deleted while converting.
-            try? FileManager.default.removeItem(at: destination)
+            try? FileManager.default.removeItem(at: db.audioDirectory.appendingPathComponent(filename))
             return
         }
         note.duration = duration
