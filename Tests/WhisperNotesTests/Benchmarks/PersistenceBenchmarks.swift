@@ -14,7 +14,7 @@ final class PersistenceBenchmarks {
         temp = try TemporaryDirectory()
         db = Database(path: temp.path("bench.db"))
         try Self.fill(db, notes: 5000)
-        appState = AppState(db: db, mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("notes")))
+        appState = AppState(db: db, notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("notes")))
     }
 
     @Test func persistence() throws {
@@ -29,10 +29,10 @@ final class PersistenceBenchmarks {
         })
         appState.searchText = "preventivo"
         rows.append(Benchmark.measure("filteredTranscriptions, search") { _ = appState.filteredTranscriptions })
-        let mdSync = appState.mdSync
+        let notesFolder = appState.notesFolder
         let (notes, folders) = (appState.transcriptions, appState.folders)
-        rows.append(Benchmark.measure("MarkdownSync.rebuild, 5,000 notes", runs: 3) {
-            mdSync.rebuild(transcriptions: notes, folders: folders)
+        rows.append(Benchmark.measure("NotesFolder.rebuild, 5,000 notes", runs: 3) {
+            notesFolder.rebuild(transcriptions: notes, folders: folders)
         })
         Benchmark.report("Persistence (5,000 notes)", rows)
     }

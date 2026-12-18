@@ -3,15 +3,15 @@ import Testing
 @testable import WhisperNotesLib
 
 /// Swift Testing creates one instance per test, so init and the release of `temp` are the per-test setUp/tearDown.
-final class MarkdownSyncTests {
+final class NotesFolderTests {
     let temp: TemporaryDirectory
     let tempDir: URL
-    let sync: MarkdownSync
+    let sync: NotesFolder
 
     init() throws {
         temp = try TemporaryDirectory()
         tempDir = temp.url
-        sync = MarkdownSync(baseURL: tempDir)
+        sync = NotesFolder(baseURL: tempDir)
     }
 
     // MARK: - Write

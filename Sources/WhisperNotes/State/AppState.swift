@@ -96,7 +96,7 @@ public final class AppState: ObservableObject {
     @Published public var hasCompletedSetup: Bool
 
     let db: Database
-    var mdSync: MarkdownSync
+    var notesFolder: NotesFolder
     /// nil keeps settings in memory only (tests).
     private let defaults: UserDefaults?
 
@@ -110,7 +110,7 @@ public final class AppState: ObservableObject {
         let notes = defaults.string(forKey: "notesPath") ?? "\(home)/Documents/Whisper Notes"
         notesPath = notes
         db = Database()
-        mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notes))
+        notesFolder = NotesFolder(baseURL: URL(fileURLWithPath: notes))
         transcriptStyle = TranscriptStyle(rawValue: defaults.string(forKey: "transcriptStyle") ?? "") ?? .clean
         backend = .live()
         backendStatus = backend.status()
@@ -120,7 +120,7 @@ public final class AppState: ObservableObject {
         migrateLanguageIfNeeded()
 
         reload()
-        mdSync.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
+        notesFolder.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
         observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
@@ -129,7 +129,7 @@ public final class AppState: ObservableObject {
 
     init(
         db: Database,
-        mdSync: MarkdownSync,
+        notesFolder: NotesFolder,
         hasCompletedSetup: Bool = true,
         defaults: UserDefaults? = nil,
         backend: CohereBackend = .live(),
@@ -137,8 +137,8 @@ public final class AppState: ObservableObject {
     ) {
         self.defaults = defaults
         self.db = db
-        self.mdSync = mdSync
-        notesPath = mdSync.baseURL.path
+        self.notesFolder = notesFolder
+        notesPath = notesFolder.baseURL.path
         language = "auto"
         self.hasCompletedSetup = hasCompletedSetup
         transcriptStyle = .clean
@@ -210,8 +210,8 @@ public final class AppState: ObservableObject {
 
     /// The export is one-way, so the new folder gets every note now; the old folder's files stay where they are.
     private func moveMarkdownExport() {
-        mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notesPath))
-        mdSync.rebuild(transcriptions: transcriptions, folders: folders)
+        notesFolder = NotesFolder(baseURL: URL(fileURLWithPath: notesPath))
+        notesFolder.rebuild(transcriptions: transcriptions, folders: folders)
     }
 
     public func completeSetup() {
@@ -294,7 +294,7 @@ public final class AppState: ObservableObject {
         )
         guard persist({ try db.insertTranscription(t) }) else { return nil }
         let folderName = folders.first { $0.id == folderId }?.name
-        mdSync.write(t, folderName: folderName)
+        notesFolder.write(t, folderName: folderName)
         reload()
         selectedTranscriptionId = t.id
         if let folderId {
@@ -313,7 +313,7 @@ public final class AppState: ObservableObject {
         guard persist({ try db.updateTranscription(updated) }) else { return }
 
         let newFolderName = folders.first { $0.id == updated.folderId }?.name
-        mdSync.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
+        notesFolder.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
 
         reload()
     }
@@ -329,7 +329,7 @@ public final class AppState: ObservableObject {
         let notes = transcriptions.filter { ids.contains($0.id) }
         guard !notes.isEmpty, persist({ try db.deleteTranscriptions(notes.map(\.id)) }) else { return }
         for note in notes {
-            mdSync.delete(note, folderName: folderName(for: note.folderId))
+            notesFolder.delete(note, folderName: folderName(for: note.folderId))
         }
         if let id = selectedTranscriptionId, ids.contains(id) {
             draftBase = nil // discard edits to a note being deleted
@@ -353,7 +353,7 @@ public final class AppState: ObservableObject {
         let finalName = safeName.isEmpty ? "New Folder" : safeName
         let f = Folder(id: UUID(), name: finalName, sortOrder: folders.count, createdAt: Date())
         guard persist({ try db.insertFolder(f) }) else { return f }
-        mdSync.createFolderDir(finalName)
+        notesFolder.createFolderDir(finalName)
         reload()
         return f
     }
@@ -366,13 +366,13 @@ public final class AppState: ObservableObject {
         var updated = folder
         updated.name = safeName
         guard persist({ try db.updateFolder(updated) }) else { return }
-        mdSync.renameFolderDir(from: oldName, to: safeName, notes: transcriptions.filter { $0.folderId == folder.id })
+        notesFolder.renameFolderDir(from: oldName, to: safeName, notes: transcriptions.filter { $0.folderId == folder.id })
         reload()
     }
 
     func deleteFolder(_ folder: Folder) {
         guard persist({ try db.deleteFolder(folder.id) }) else { return }
-        mdSync.deleteFolderDir(folder.name, notes: transcriptions.filter { $0.folderId == folder.id })
+        notesFolder.deleteFolderDir(folder.name, notes: transcriptions.filter { $0.folderId == folder.id })
         if sidebarSelection == .folder(folder.id) {
             sidebarSelection = .all
         }

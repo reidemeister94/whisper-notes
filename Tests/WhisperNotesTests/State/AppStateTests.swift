@@ -12,7 +12,7 @@ final class AppStateTests {
     init() throws {
         temp = try TemporaryDirectory()
         tempDir = temp.url.appendingPathComponent("notes")
-        appState = AppState(db: Database(path: temp.path("test.db")), mdSync: MarkdownSync(baseURL: tempDir))
+        appState = AppState(db: Database(path: temp.path("test.db")), notesFolder: NotesFolder(baseURL: tempDir))
     }
 
     // MARK: - Initial state
@@ -252,7 +252,7 @@ final class AppStateTests {
 
     @Test func settingsPersistOnChange() throws {
         let defaults = try temp.defaults()
-        let state = AppState(db: Database(path: temp.path("second.db")), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        let state = AppState(db: Database(path: temp.path("second.db")), notesFolder: NotesFolder(baseURL: tempDir), defaults: defaults)
         state.language = "en"
         state.completeSetup()
         #expect(defaults.string(forKey: "language") == "en")
@@ -273,13 +273,13 @@ final class AppStateTests {
     @Test func changingNotesFolderPersistsItAndWritesEveryNoteThere() throws {
         let defaults = try temp.defaults()
         let newDir = tempDir.appendingPathComponent("moved")
-        let state = AppState(db: Database(path: temp.path("second.db")), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        let state = AppState(db: Database(path: temp.path("second.db")), notesFolder: NotesFolder(baseURL: tempDir), defaults: defaults)
         state.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 0, audioFilename: nil)
 
         state.notesPath = newDir.path
 
         #expect(defaults.string(forKey: "notesPath") == newDir.path)
-        #expect(state.mdSync.baseURL.path == newDir.path)
+        #expect(state.notesFolder.baseURL.path == newDir.path)
         let files = try FileManager.default.contentsOfDirectory(atPath: newDir.path)
         #expect(files.filter { $0.hasSuffix(".md") }.count == 1)
     }
@@ -291,8 +291,8 @@ final class AppStateTests {
 
     @Test func hasCompletedSetupCanBeOverridden() {
         let db = Database(path: temp.path("other.db"))
-        let mdSync = MarkdownSync(baseURL: temp.url.appendingPathComponent("other-notes"))
-        let state = AppState(db: db, mdSync: mdSync, hasCompletedSetup: false)
+        let notesFolder = NotesFolder(baseURL: temp.url.appendingPathComponent("other-notes"))
+        let state = AppState(db: db, notesFolder: notesFolder, hasCompletedSetup: false)
         #expect(!state.hasCompletedSetup)
     }
 
@@ -300,14 +300,14 @@ final class AppStateTests {
 
     @Test func createTranscriptionWritesMarkdown() {
         appState.createTranscription(title: "MarkdownTest", content: "Hello", folderId: nil, duration: 0, audioFilename: nil)
-        let fileURL = appState.mdSync.fileURL(for: appState.transcriptions[0], folderName: nil)
+        let fileURL = appState.notesFolder.fileURL(for: appState.transcriptions[0], folderName: nil)
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
     @Test func deleteTranscriptionRemovesMarkdown() {
         appState.createTranscription(title: "ToDelete", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
-        let fileURL = appState.mdSync.fileURL(for: t, folderName: nil)
+        let fileURL = appState.notesFolder.fileURL(for: t, folderName: nil)
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
         appState.deleteTranscription(t)
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))

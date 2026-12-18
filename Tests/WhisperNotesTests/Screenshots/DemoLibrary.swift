@@ -17,7 +17,7 @@ struct DemoLibrary {
     init() throws {
         temp = try TemporaryDirectory()
         let db = Database(path: temp.path("demo.db"))
-        let mdSync = MarkdownSync(baseURL: temp.url.appendingPathComponent("Whisper Notes"))
+        let notesFolder = NotesFolder(baseURL: temp.url.appendingPathComponent("Whisper Notes"))
         let folders = ["Work", "Ideas", "Journal"].enumerated().map { index, name in
             Folder(id: UUID(), name: name, sortOrder: index, createdAt: Self.day(-30, at: 9))
         }
@@ -47,17 +47,17 @@ struct DemoLibrary {
                 tags: note.tags.map { tags[$0] }
             )
             try db.insertTranscription(transcription)
-            mdSync.write(transcription, folderName: note.folder.map { folders[$0].name })
+            notesFolder.write(transcription, folderName: note.folder.map { folders[$0].name })
         }
         // A test backend, so nothing reads the real one in Application Support; no shot transcribes.
         let backend = try TestBackend.make(in: temp.url.appendingPathComponent("backend"))
-        appState = AppState(db: db, mdSync: mdSync, backend: backend)
+        appState = AppState(db: db, notesFolder: notesFolder, backend: backend)
     }
 
     /// The Markdown file the app wrote for the meeting note.
     func meetingMarkdown() throws -> (name: String, text: String) {
         let note = try #require(appState.transcriptions.first { $0.id == Self.meetingId })
-        let url = appState.mdSync.fileURL(for: note, folderName: appState.folderName(for: note.folderId))
+        let url = appState.notesFolder.fileURL(for: note, folderName: appState.folderName(for: note.folderId))
         return try (url.lastPathComponent, String(contentsOf: url, encoding: .utf8))
     }
 

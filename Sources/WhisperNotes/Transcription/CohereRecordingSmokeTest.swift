@@ -47,7 +47,7 @@ public enum CohereRecordingSmokeTest {
         backend.workerLogURL = root.appendingPathComponent("worker.log")
         return AppState(
             db: Database(path: root.appendingPathComponent("whisper-notes.db").path),
-            mdSync: MarkdownSync(baseURL: root.appendingPathComponent("Notes", isDirectory: true)),
+            notesFolder: NotesFolder(baseURL: root.appendingPathComponent("Notes", isDirectory: true)),
             backend: backend
         )
     }

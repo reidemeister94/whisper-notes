@@ -141,7 +141,7 @@ struct TranscriptionDetailView: View {
     }
 
     private var markdownURL: URL {
-        state.mdSync.fileURL(for: transcription, folderName: state.folderName(for: transcription.folderId))
+        state.notesFolder.fileURL(for: transcription, folderName: state.folderName(for: transcription.folderId))
     }
 
     /// Selects the file itself in Finder, so the user lands on this note and not on a folder of files.

@@ -81,7 +81,7 @@ extension AppState {
         }
         guard !pairs.isEmpty, persist({ try db.updateTranscriptions(pairs.map(\.new)) }) else { return }
         for (old, new) in pairs {
-            mdSync.write(
+            notesFolder.write(
                 new, folderName: folderName(for: new.folderId),
                 previousTitle: old.title, previousFolderName: folderName(for: old.folderId)
             )

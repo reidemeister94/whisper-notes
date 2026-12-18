@@ -16,7 +16,7 @@ final class EditorTypingBenchmarks {
         temp = try TemporaryDirectory()
         let db = Database(path: temp.path("bench.db"))
         try PersistenceBenchmarks.fill(db, notes: 5000)
-        appState = AppState(db: db, mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("notes")))
+        appState = AppState(db: db, notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("notes")))
         _ = NSApplication.shared
         host = NSHostingView(rootView: AnyView(ContentView().environmentObject(appState)))
         window = NSWindow(

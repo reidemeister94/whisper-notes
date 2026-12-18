@@ -17,7 +17,7 @@ final class AppStateTranscriptionTests {
     static func makeAppState(in temp: TemporaryDirectory, workers: FakeWorkers, stamp: TestBackend.Stamp) throws -> AppState {
         try AppState(
             db: Database(path: temp.path("notes.db")),
-            mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("Notes")),
+            notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("Notes")),
             backend: TestBackend.make(in: temp.url.appendingPathComponent("backend"), stamp: stamp),
             engine: TranscriptionEngine(launcher: workers.launcher, audioDuration: { _ in 0 })
         )
@@ -264,7 +264,7 @@ final class AppStateBackendTests {
         let defaults = try temp.defaults()
         let state = AppState(
             db: Database(path: temp.path("notes.db")),
-            mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("Notes")),
+            notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("Notes")),
             defaults: defaults
         )
         #expect(state.transcriptStyle == .clean)

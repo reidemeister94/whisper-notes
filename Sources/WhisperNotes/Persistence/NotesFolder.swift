@@ -2,7 +2,7 @@ import Foundation
 
 /// One-way export of notes to Markdown. Each note's file is `<folder>/<title> <first 8 id characters>.md`,
 /// a pure function of the note, so no file is shared and nothing about the export needs storing.
-struct MarkdownSync {
+struct NotesFolder {
     let baseURL: URL
 
     /// Bump when `relativePath` changes, so `rebuildIfOutdated` renames the existing export once.
@@ -15,7 +15,7 @@ struct MarkdownSync {
         do {
             try FileManager.default.createDirectory(at: self.baseURL, withIntermediateDirectories: true)
         } catch {
-            print("MarkdownSync: failed to create base directory \(self.baseURL.path): \(error)")
+            print("NotesFolder: failed to create base directory \(self.baseURL.path): \(error)")
         }
     }
 
@@ -40,7 +40,7 @@ struct MarkdownSync {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try render(transcription).write(to: fileURL, atomically: true, encoding: .utf8)
         } catch {
-            print("MarkdownSync: failed to write \(fileURL.lastPathComponent): \(error)")
+            print("NotesFolder: failed to write \(fileURL.lastPathComponent): \(error)")
         }
     }
 
@@ -75,7 +75,7 @@ struct MarkdownSync {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         } catch {
-            print("MarkdownSync: failed to create folder directory \(dir.lastPathComponent): \(error)")
+            print("NotesFolder: failed to create folder directory \(dir.lastPathComponent): \(error)")
         }
     }
 
@@ -128,7 +128,7 @@ struct MarkdownSync {
         do {
             try "\(Self.layoutVersion)\n".write(to: baseURL.appendingPathComponent(Self.layoutMarker), atomically: true, encoding: .utf8)
         } catch {
-            print("MarkdownSync: failed to record the export layout: \(error)")
+            print("NotesFolder: failed to record the export layout: \(error)")
         }
     }
 

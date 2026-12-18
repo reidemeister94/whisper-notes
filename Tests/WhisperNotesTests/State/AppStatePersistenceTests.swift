@@ -12,7 +12,7 @@ final class AppStatePersistenceTests {
     init() throws {
         temp = try TemporaryDirectory()
         notesDir = temp.url.appendingPathComponent("notes")
-        appState = AppState(db: Database(path: temp.path("test.db")), mdSync: MarkdownSync(baseURL: notesDir))
+        appState = AppState(db: Database(path: temp.path("test.db")), notesFolder: NotesFolder(baseURL: notesDir))
     }
 
     @Test func failedWriteShowsTheErrorAndWritesNoMarkdown() throws {

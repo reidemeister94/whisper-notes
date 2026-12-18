@@ -13,7 +13,7 @@ final class AppStateDraftTests {
     init() throws {
         temp = try TemporaryDirectory()
         tempDir = temp.url.appendingPathComponent("Notes")
-        appState = AppState(db: Database(path: temp.path("notes.db")), mdSync: MarkdownSync(baseURL: tempDir))
+        appState = AppState(db: Database(path: temp.path("notes.db")), notesFolder: NotesFolder(baseURL: tempDir))
     }
 
     // MARK: - Selection

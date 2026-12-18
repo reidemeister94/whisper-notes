@@ -11,14 +11,14 @@ final class AppStateVocabularyTests {
         temp = try TemporaryDirectory()
         appState = AppState(
             db: Database(path: temp.path("test.db")),
-            mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("notes"))
+            notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("notes"))
         )
     }
 
     @Test func loadsTheStoredVocabulary() throws {
         let db = Database(path: temp.path("stored.db"))
         try db.insertVocabularyEntry(VocabularyEntry(id: UUID(), heard: "avs", written: "AWS"))
-        let state = AppState(db: db, mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("stored")))
+        let state = AppState(db: db, notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("stored")))
         #expect(state.vocabulary.map(\.written) == ["AWS"])
     }
 
