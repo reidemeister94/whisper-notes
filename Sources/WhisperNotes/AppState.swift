@@ -119,6 +119,7 @@ public final class AppState: ObservableObject {
         flushDraftOnTermination()
         observeEngine()
         stopBackgroundWorkOnTermination()
+        recoverInterruptedRecordings()
     }
 
     init(

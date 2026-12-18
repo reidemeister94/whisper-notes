@@ -51,6 +51,27 @@ enum AudioFixtures {
         }
     }
 
+    /// What a crash during recording leaves: a copy of a recorder-format WAV taken while AVAudioFile still has it
+    /// open, so its samples are on disk and its header still says it is empty.
+    static func writeInterruptedRecording(to url: URL, seconds: Double) throws {
+        let open = url.deletingLastPathComponent().appendingPathComponent("open-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: open) }
+        var settings = pcmSettings(sampleRate: 16000, channels: 1)
+        settings.removeValue(forKey: AVLinearPCMIsBigEndianKey)
+        let file = try AVAudioFile(forWriting: open, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        if seconds > 0 {
+            let frames = AVAudioFrameCount(seconds * 16000)
+            let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames)!
+            buffer.frameLength = frames
+            for frame in 0 ..< Int(frames) {
+                buffer.floatChannelData![0][frame] = Float(sin(2 * .pi * 440 * Double(frame) / 16000)) * 0.5
+            }
+            try file.write(from: buffer)
+        }
+        try FileManager.default.copyItem(at: open, to: url)
+        withExtendedLifetime(file) {}
+    }
+
     /// Writes a silent H.264 video-only QuickTime movie.
     static func writeVideoOnlyMovie(to url: URL, seconds: Int = 2) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
