@@ -69,7 +69,6 @@ final class QuickCaptureTests {
     let temp: TemporaryDirectory
     let workers = FakeWorkers()
     let defaults: UserDefaults
-    let suiteName = "whisper-notes-test-\(UUID().uuidString)"
     let appState: AppState
     var nextStart = FakeRecorder.Start.records
     var cues: [QuickCaptureCue] = []
@@ -78,12 +77,8 @@ final class QuickCaptureTests {
 
     init() throws {
         temp = try TemporaryDirectory()
-        defaults = try #require(UserDefaults(suiteName: suiteName))
+        defaults = try temp.defaults()
         appState = try AppStateTranscriptionTests.makeAppState(in: temp, workers: workers, stamp: .matching)
-    }
-
-    deinit {
-        defaults.removePersistentDomain(forName: suiteName)
     }
 
     private func makeCapture() -> QuickCapture<FakeRecorder> {

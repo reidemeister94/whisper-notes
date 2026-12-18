@@ -20,10 +20,12 @@ final class LivePreviewTests {
         (0 ..< Int(seconds * 16000)).map { Float(0.2 * sin(Double($0) / 5)) }
     }
 
-    /// A transcriber that waits until the test answers it, as the worker does.
+    /// A transcriber that waits until the test answers it, as the worker does. Weak: the preview keeps its
+    /// transcriber, and a strong capture would keep this test and its temp folder alive forever.
     private func holdingTranscriber() -> LivePreview.Transcriber {
-        { url in
-            self.calls.append(url)
+        { [weak self] url in
+            guard let self else { throw CancellationError() }
+            calls.append(url)
             return try await withCheckedThrowingContinuation { self.held.append($0) }
         }
     }
@@ -137,7 +139,7 @@ final class LivePreviewEngineTests {
     @Test func thePreviewUsesTheLanguageAndStyleOfTheRecording() async throws {
         appState.transcriptStyle = .verbatim
         appState.language = "de"
-        preview.start { try await self.appState.transcribePreview(of: $0, language: "en") }
+        preview.start { [appState] in try await appState.transcribePreview(of: $0, language: "en") }
         preview.add(segment)
         await eventually { !preview.text.isEmpty }
 
@@ -146,7 +148,7 @@ final class LivePreviewEngineTests {
         #expect(request.verbatim == true)
 
         let fallback = LivePreview(directory: temp.url)
-        fallback.start { try await self.appState.transcribePreview(of: $0, language: nil) }
+        fallback.start { [appState] in try await appState.transcribePreview(of: $0, language: nil) }
         fallback.add(segment)
         await eventually { workers.requests.count == 2 }
         #expect(workers.requests.last?.language == "de")
@@ -155,7 +157,7 @@ final class LivePreviewEngineTests {
     @Test func atStopTheNoteWaitsOnlyForThePreviewInFlight() async throws {
         var held: [FakeRequest] = []
         workers.respond = { _, request in held.append(request) }
-        preview.start { try await self.appState.transcribePreview(of: $0, language: nil) }
+        preview.start { [appState] in try await appState.transcribePreview(of: $0, language: nil) }
         for _ in 0 ..< 3 {
             preview.add(segment)
         }
