@@ -41,7 +41,7 @@ final class PersistenceBenchmarks {
         .split(separator: " ").map(String.init)
 
     /// Deterministic data, so runs compare: a linear congruential generator instead of the system random source.
-    private static func fill(_ db: Database, notes count: Int) throws {
+    static func fill(_ db: Database, notes count: Int) throws {
         var seed: UInt64 = 42
         func next(_ bound: Int) -> Int {
             seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
