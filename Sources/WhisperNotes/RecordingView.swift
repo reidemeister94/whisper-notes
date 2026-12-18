@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RecordingView: View {
     @EnvironmentObject var state: AppState
-    @StateObject private var recorder = AudioRecorder()
+    @StateObject private var recorder: AudioRecorder
     @State private var title = ""
     @State private var selectedFolderId: UUID?
     @State private var isCreatingFolder = false
@@ -13,6 +13,11 @@ struct RecordingView: View {
 
     private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
     private let defaultLanguageSentinel = ""
+
+    /// Takes are recorded straight into the app's audio folder, so the note owns the file with no copy.
+    init(audioDirectory: URL) {
+        _recorder = StateObject(wrappedValue: AudioRecorder(directory: audioDirectory))
+    }
 
     private var defaultLanguageName: String {
         SupportedLanguage.all.first { $0.code == state.language }?.name ?? state.language
@@ -33,12 +38,18 @@ struct RecordingView: View {
                         .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
-                .disabled(recorder.isRecording || state.isTranscribing)
+                .disabled(recorder.isRecording)
                 .accessibilityLabel("Close")
             }
             .padding(.horizontal, 24)
             .padding(.top, 20)
             .padding(.bottom, 12)
+
+            if !state.backendStatus.isReady {
+                BackendNotReadyBanner(status: state.backendStatus)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 12)
+            }
 
             // Form
             VStack(spacing: 20) {
@@ -115,12 +126,7 @@ struct RecordingView: View {
 
             Spacer()
 
-            // Recording area
-            if state.isTranscribing {
-                transcribingView
-            } else {
-                recordingControls
-            }
+            recordingControls
 
             Spacer()
 
@@ -158,6 +164,7 @@ struct RecordingView: View {
             }
         }
         .onAppear {
+            state.recordingSheetOpened()
             let df = DateFormatter()
             df.dateFormat = "yyyy-MM-dd HH:mm"
             title = "Recording \(df.string(from: Date()))"
@@ -219,19 +226,6 @@ struct RecordingView: View {
         }
     }
 
-    private var transcribingView: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .scaleEffect(1.2)
-            Text("Transcribing...")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text("This may take a moment")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-        }
-    }
-
     private func commitPendingFolderCreation() {
         guard isCreatingFolder, !newFolderName.isEmpty else { return }
         let folder = state.createFolder(name: newFolderName)
@@ -259,15 +253,10 @@ struct RecordingView: View {
         transcribe(recording)
     }
 
+    /// Saves the note and closes the sheet at once; the text follows in the background.
     private func transcribe(_ recording: Recording) {
         let finalTitle = title.isEmpty ? "Untitled Recording" : title
-        state.recordAndTranscribe(
-            title: finalTitle,
-            folderId: selectedFolderId,
-            audioURL: recording.url,
-            duration: recording.duration,
-            languageOverride: languageOverride
-        )
+        state.saveRecording(recording, title: finalTitle, folderId: selectedFolderId, language: languageOverride)
     }
 }
 

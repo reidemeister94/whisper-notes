@@ -22,7 +22,7 @@ final class AppStateTests {
         #expect(appState.folders.isEmpty)
         #expect(appState.tags.isEmpty)
         #expect(!appState.showRecording)
-        #expect(!appState.isTranscribing)
+        #expect(appState.transcriptionStates.isEmpty)
         #expect(appState.sidebarSelection == .all)
         #expect(appState.selectedTranscription == nil)
     }

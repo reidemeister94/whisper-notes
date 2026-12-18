@@ -8,7 +8,8 @@ Apple Silicon. The model gives no text on silence or noise, so there is no VAD s
 
 `setup_cohere_backend.sh` creates or upgrades the venv
 `${WHISPER_NOTES_COHERE_HOME:-~/Library/Application Support/WhisperNotes/CohereBackend}/venv`
-with `uv`, makes it match `requirements.txt` exactly, then loads the model once, which
+with `uv`, makes it match `requirements.txt` exactly, writes that file's SHA-256 to
+`venv/requirements.sha256` (the app calls a venv without a matching stamp out of date), then loads the model once, which
 downloads it (about 4 GB) into the Hugging Face cache. `--no-model` skips that step. Run it
 again after an app update. `requirements.txt` pins every package for macOS 14 (the app
 minimum); `requirements.in` holds the direct dependency and the command that regenerates it.

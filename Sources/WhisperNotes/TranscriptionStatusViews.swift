@@ -1,0 +1,159 @@
+import SwiftUI
+
+/// Shown in the recording sheet when transcription cannot run yet; recording stays allowed.
+struct BackendNotReadyBanner: View {
+    let status: BackendStatus
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(status.message)
+                    .font(.callout)
+                Text("You can still record: the note keeps the audio and can be transcribed after setup.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("Open Settings") { openSettings() }
+                .controlSize(.small)
+        }
+        .padding(10)
+        .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// The note's transcription state above its text: progress, model download, error, or not transcribed.
+struct TranscriptionStatusBanner: View {
+    let note: Transcription
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        switch state.transcriptionStates[note.id] {
+        case .transcribing:
+            row {
+                ProgressView().controlSize(.small)
+                Text(
+                    state.isDownloadingModel
+                        ? "Downloading the transcription model (about 4 GB). This happens once."
+                        : "Transcribing…"
+                )
+            }
+        case let .failed(message):
+            row {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(message).textSelection(.enabled)
+                Spacer()
+                transcribeButton("Retry…")
+            }
+        case nil where note.content.isEmpty && note.audioFilename != nil:
+            row {
+                Image(systemName: "waveform")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("Not transcribed yet.")
+                Spacer()
+                transcribeButton("Transcribe…")
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func row(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) { content() }
+                .font(.callout)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
+        }
+    }
+
+    private func transcribeButton(_ title: String) -> some View {
+        Button(title) { state.transcriptionRequestNoteId = note.id }
+            .controlSize(.small)
+    }
+}
+
+/// A small marker in the list row while a note is transcribed, or when it has audio but no text.
+struct TranscriptionRowBadge: View {
+    let note: Transcription
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        switch state.transcriptionStates[note.id] {
+        case .transcribing:
+            ProgressView()
+                .controlSize(.mini)
+                .help("Transcribing")
+        case let .failed(message):
+            badge(help: message)
+        case nil where note.content.isEmpty && note.audioFilename != nil:
+            badge(help: "Not transcribed yet")
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func badge(help: String) -> some View {
+        Image(systemName: "exclamationmark.circle")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+/// Transcribes a note's stored audio with a chosen language; confirms before replacing existing text.
+struct TranscribeSheet: View {
+    let note: Transcription
+    @EnvironmentObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var language = ""
+
+    /// The editor's text counts too, so unsaved typing is not replaced without a warning.
+    private var hasText: Bool {
+        let text = state.selectedTranscriptionId == note.id ? state.draftContent : note.content
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(hasText ? "Transcribe Again" : "Transcribe Recording")
+                .font(.headline)
+            Picker("Language", selection: $language) {
+                ForEach(SupportedLanguage.all) { lang in
+                    Text("\(lang.name) (\(lang.code))").tag(lang.code)
+                }
+            }
+            Text("Transcript style: \(state.transcriptStyle.label). Change it in Settings.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if hasText {
+                Label("The new text replaces the current text of this note.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(hasText ? "Replace Text" : "Transcribe") {
+                    state.transcribe(noteId: note.id, language: language)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+        .onAppear { language = state.language }
+    }
+}
