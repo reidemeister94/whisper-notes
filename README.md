@@ -1,8 +1,3 @@
----
-type: entrypoint
-description: What WhisperNotes does, how to install it, and where to read more.
----
-
 # WhisperNotes
 
 A Mac app that turns your voice into clean text notes, entirely on your Mac. Each note is saved as a Markdown file.

@@ -2,8 +2,6 @@
 
 Native macOS app (Swift/SwiftUI) for dictation notes: it records audio, transcribes it on the Mac, organizes notes in folders and tags, and exports them to Markdown. SQLite is the only source of truth; the Markdown export is one-way, app to file system.
 
-Use the `development-skills` plugin for project work. Shared files are in English.
-
 - Build: `make build` · `make build-release` · `make app-bundle` (signed `.app`, through `Tools/build-app`). Test: `make test` (Swift Testing, no XCTest). Lint and format: `make lint` · `make format` (SwiftLint, SwiftFormat, 140 columns). Benchmark: `make bench`. Hooks: `make setup-dev-env`.
 - Run Swift tools only through `make` or `Tools/dev-env`. Without Xcode it picks an SDK that can expand SwiftUI macros and points SwiftLint at the Command Line Tools sourcekitd.
 - Pre-commit hooks and commitizen conventional-commit messages run on every commit. Run `make format` first: the SwiftFormat hook fails a commit when it reformats. Never `--no-verify`.
