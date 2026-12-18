@@ -34,6 +34,16 @@ final class RecordingWriter: @unchecked Sendable {
     static let quietLevel: Float = 1 / 6
     /// 0.1 s at 16 kHz: about ten UI updates per second, however the tap sizes its buffers.
     private static let reportFrames: AVAudioFrameCount = 1600
+    /// 16 kHz mono 16-bit PCM, written from Float32 buffers.
+    static var fileSettings: [String: Any] {
+        [
+            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+        ]
+    }
 
     let url: URL
 
@@ -61,18 +71,7 @@ final class RecordingWriter: @unchecked Sendable {
         self.targetFormat = targetFormat
         self.output = output
         converter = try Self.makeConverter(from: inputFormat, to: targetFormat)
-        file = try AVAudioFile(
-            forWriting: url,
-            settings: [
-                AVFormatIDKey: Int(kAudioFormatLinearPCM),
-                AVSampleRateKey: Self.sampleRate,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-            ],
-            commonFormat: .pcmFormatFloat32,
-            interleaved: false
-        )
+        file = try AVAudioFile(forWriting: url, settings: Self.fileSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
     }
 
     /// Appends one captured buffer and returns a progress report once per report window.
