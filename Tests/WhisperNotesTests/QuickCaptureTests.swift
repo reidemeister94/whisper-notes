@@ -6,7 +6,7 @@ import Testing
 /// Answers like `AudioRecorder` without a microphone: each start succeeds, is denied or fails as configured.
 @MainActor
 final class FakeRecorder: CaptureRecorder {
-    enum Start { case records, denied, fails }
+    enum Start { case records, denied, fails, asksPermission }
 
     @Published private(set) var isRecording = false
     @Published private(set) var elapsedTime: TimeInterval = 0
@@ -36,6 +36,16 @@ final class FakeRecorder: CaptureRecorder {
         case .records: isRecording = true
         case .denied: permissionDenied = true
         case .fails: errorMessage = "Could not start the microphone."
+        case .asksPermission: break
+        }
+    }
+
+    /// The user answers the microphone prompt.
+    func answerPrompt(granted: Bool) {
+        if granted {
+            isRecording = true
+        } else {
+            permissionDenied = true
         }
     }
 
@@ -196,6 +206,47 @@ final class QuickCaptureTests {
         capture.recorder.interrupt()
 
         #expect(appState.transcriptions.isEmpty)
+    }
+
+    // MARK: - Microphone prompt
+
+    /// Otherwise the prompt's answer would start a recorder nobody owns and leave the microphone on.
+    @Test func pressesWhileTheMicrophonePromptIsOpenAreIgnored() {
+        nextStart = .asksPermission
+        let capture = makeCapture()
+        capture.toggle()
+        let asking = capture.recorder
+
+        capture.toggle()
+        appState.showRecording = true
+
+        #expect(capture.recorder === asking)
+        #expect(capture.sheetToggleRequests == 0)
+    }
+
+    @Test func afterThePromptIsGrantedTheNextPressStops() {
+        nextStart = .asksPermission
+        let capture = makeCapture()
+        capture.toggle()
+
+        capture.recorder.answerPrompt(granted: true)
+        #expect(cues == [.start])
+        capture.toggle()
+
+        #expect(appState.transcriptions.count == 1)
+    }
+
+    @Test func afterThePromptIsDeniedTheNextPressTriesAgain() {
+        nextStart = .asksPermission
+        let capture = makeCapture()
+        capture.toggle()
+        capture.recorder.answerPrompt(granted: false)
+        #expect(capture.problem == QuickCapture<FakeRecorder>.microphoneDeniedMessage)
+
+        nextStart = .records
+        capture.toggle()
+
+        #expect(capture.status == .recording)
     }
 
     // MARK: - Failures are visible

@@ -74,6 +74,9 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     private var subscriptions: Set<AnyCancellable> = []
     private var recorderSubscriptions: Set<AnyCancellable> = []
     private var hotKey: GlobalHotKey?
+    /// Set from a start until recording begins. While the first-use microphone prompt is open, another press or a
+    /// new recorder would let the answer start a recorder nobody owns, leaving the microphone on.
+    private var startRequested = false
 
     init(
         appState: AppState,
@@ -96,7 +99,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
             .store(in: &subscriptions)
         appState.$showRecording
             .sink { [weak self] opening in
-                guard let self, opening, !recorder.isRecording else { return }
+                guard let self, opening, !recorder.isRecording, !isAwaitingPermission else { return }
                 replaceRecorder()
             }
             .store(in: &subscriptions)
@@ -112,6 +115,10 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         return recorder.errorMessage ?? captureProblem
     }
 
+    private var isAwaitingPermission: Bool {
+        startRequested && !recorder.isRecording && problem == nil
+    }
+
     var lastTranscribedNote: Transcription? {
         appState.transcriptions.first { !$0.content.isEmpty }
     }
@@ -124,7 +131,9 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
 
     /// The shortcut and the menu bar's Start/Stop.
     func toggle() {
-        if appState.showRecording {
+        if isAwaitingPermission {
+            return
+        } else if appState.showRecording {
             sheetToggleRequests += 1
         } else if recorder.isRecording {
             stop()
@@ -153,6 +162,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         captureProblem = nil
         appState.recordingSheetOpened()
         recorder.startRecording()
+        startRequested = true
         if problem != nil {
             play(.failure)
         }
@@ -202,7 +212,12 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         recorder.isRecordingPublisher
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] in self?.play($0 ? .start : .stop) }
+            .sink { [weak self] recording in
+                if recording {
+                    self?.startRequested = false
+                }
+                self?.play(recording ? .start : .stop)
+            }
             .store(in: &recorderSubscriptions)
         // With the sheet open, the sheet saves an interrupted recording with its own title and folder.
         recorder.interruptedRecordingPublisher
