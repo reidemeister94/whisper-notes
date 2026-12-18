@@ -7,6 +7,8 @@ enum BackendStatus: Equatable {
     case scriptMissing
     case notInstalled
     case outdated
+    /// Setup is replacing the venv: set by the app, never derived from files.
+    case settingUp
 
     var isReady: Bool {
         self == .ready
@@ -18,6 +20,7 @@ enum BackendStatus: Equatable {
         case .scriptMissing: "The transcription backend is missing from the app. Reinstall WhisperNotes."
         case .notInstalled: "Transcription is not set up yet. Run Setup in Settings."
         case .outdated: "The transcription backend is out of date. Run Setup in Settings."
+        case .settingUp: "Setting up the transcription backend. Transcription is available when setup finishes."
         }
     }
 }

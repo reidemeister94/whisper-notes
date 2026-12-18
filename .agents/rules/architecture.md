@@ -18,7 +18,7 @@ Markdown (`MarkdownSync.swift`): one-way export, written only after the database
 
 Transcription:
 - `CohereBackend` holds the paths and decides from files alone whether the backend is usable: script, venv Python, and the venv stamp equal to the hash of the bundled `requirements.txt`. `WHISPER_NOTES_COHERE_PYTHON` overrides the Python path for tests.
-- `TranscriptionEngine` owns the worker (`cohere_transcribe.py --serve`, JSON Lines; the protocol is in the backend README). It starts on first use, runs one request at a time, fails a request on crash or timeout (120 s plus the audio length; none while the model downloads) and starts a fresh worker for the next one. It stops the worker after `idleShutdown` (5 minutes) and at quit.
+- `TranscriptionEngine` owns the worker (`cohere_transcribe.py --serve`, JSON Lines; the protocol is in the backend README). It starts on first use, runs one request at a time, fails a request on crash or timeout (120 s plus the audio length; none while the model downloads) and starts a fresh worker for the next one. It stops the worker after `idleShutdown` (5 minutes), before setup and at quit; while setup runs the status is "setting up" and the setup script removes the venv stamp first.
 - `LineProcess` is the process layer; tests replace it with `FakeWorker`. Worker stderr goes to `worker.log`, never to an unread pipe.
 - Flow (`AppState+Transcription`): on Stop the note is created with its audio and empty text, then queued. Per-note state is in memory. The text editor of a note being transcribed is read-only. The result passes through `applyVocabulary(to:)`.
 - "auto" language resolves to Italian.
