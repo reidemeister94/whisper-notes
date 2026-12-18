@@ -3,7 +3,6 @@ import SwiftUI
 
 public struct SettingsView: View {
     @EnvironmentObject var state: AppState
-    @State private var showSavedConfirmation = false
 
     public init() {}
 
@@ -24,8 +23,12 @@ public struct SettingsView: View {
 
             Section("Storage") {
                 HStack {
-                    TextField("Notes folder", text: $state.notesPath)
-                        .textFieldStyle(.roundedBorder)
+                    // Chosen only with Browse: a typed path would apply at each keystroke and create folders on the way.
+                    Text(state.notesPath)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
                     Button("Browse") {
                         let panel = NSOpenPanel()
                         panel.canChooseFiles = false
@@ -39,31 +42,9 @@ public struct SettingsView: View {
                     }
                     .accessibilityHint("Open folder picker to choose notes storage location")
                 }
-                Text("Markdown files are saved here")
+                Text("Markdown files are saved here. Changing the folder writes every note into the new one.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            HStack {
-                if showSavedConfirmation {
-                    Label("Saved", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.caption)
-                        .transition(.opacity)
-                }
-                Spacer()
-                Button("Save") {
-                    state.saveSettings()
-                    withAnimation {
-                        showSavedConfirmation = true
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        withAnimation {
-                            showSavedConfirmation = false
-                        }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
             }
         }
         .formStyle(.grouped)

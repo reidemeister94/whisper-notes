@@ -51,16 +51,29 @@ public final class AppState: ObservableObject {
     /// Search focus trigger (increment to focus; avoids reset race condition)
     @Published public var searchFocusTrigger = 0
 
-    // Common settings
-    @Published var notesPath: String
-    @Published public var language: String
+    // Settings: each change applies and persists at once.
+    @Published var notesPath: String {
+        didSet {
+            guard notesPath != oldValue else { return }
+            defaults?.set(notesPath, forKey: "notesPath")
+            moveMarkdownExport()
+        }
+    }
+
+    @Published public var language: String {
+        didSet { defaults?.set(language, forKey: "language") }
+    }
+
     @Published public var hasCompletedSetup: Bool
 
     let db: Database
     var mdSync: MarkdownSync
+    /// nil keeps settings in memory only (tests).
+    private let defaults: UserDefaults?
 
     public init() {
         let defaults = UserDefaults.standard
+        self.defaults = defaults
         language = defaults.string(forKey: "language") ?? "auto"
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
 
@@ -77,7 +90,8 @@ public final class AppState: ObservableObject {
         flushDraftOnTermination()
     }
 
-    init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true) {
+    init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true, defaults: UserDefaults? = nil) {
+        self.defaults = defaults
         self.db = db
         self.mdSync = mdSync
         notesPath = mdSync.baseURL.path
@@ -142,17 +156,17 @@ public final class AppState: ObservableObject {
             }
     }
 
-    func saveSettings() {
-        let defaults = UserDefaults.standard
-        defaults.set(notesPath, forKey: "notesPath")
-        defaults.set(language, forKey: "language")
+    /// The export is one-way, so the new folder gets every note now; the old folder's files stay where they are.
+    private func moveMarkdownExport() {
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notesPath))
+        for note in transcriptions {
+            mdSync.write(note, folderName: folderName(for: note.folderId))
+        }
     }
 
     public func completeSetup() {
-        UserDefaults.standard.set(true, forKey: "hasCompletedSetup")
+        defaults?.set(true, forKey: "hasCompletedSetup")
         hasCompletedSetup = true
-        saveSettings()
     }
 
     private func migrateLanguageIfNeeded() {

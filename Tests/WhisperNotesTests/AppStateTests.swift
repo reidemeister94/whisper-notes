@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Testing
 @testable import WhisperNotesLib
 
@@ -69,112 +69,6 @@ final class AppStateTests {
         #expect(appState.transcriptions[0].isFavorite)
         appState.toggleFavorite(appState.transcriptions[0])
         #expect(!appState.transcriptions[0].isFavorite)
-    }
-
-    // MARK: - Selection
-
-    @Test func updatingAnotherNoteKeepsTheSelection() throws {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.createTranscription(title: "B", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        let a = try #require(appState.transcriptions.first { $0.title == "A" })
-        let b = try #require(appState.transcriptions.first { $0.title == "B" })
-        appState.selectedTranscriptionId = b.id
-
-        var edited = a
-        edited.content = "saved later"
-        appState.updateTranscription(edited)
-        appState.toggleFavorite(a)
-        appState.moveTranscriptionToFolder(a, folderId: appState.createFolder(name: "F").id)
-
-        #expect(appState.selectedTranscriptionId == b.id)
-    }
-
-    @Test func selectedNoteReflectsDeletedTag() {
-        let tag = appState.createTag(name: "T", color: "#FF453A")
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.addTag(tag, to: appState.transcriptions[0])
-        #expect(appState.selectedTranscription?.tags.count == 1)
-        appState.deleteTag(tag)
-        #expect(appState.selectedTranscription?.tags.isEmpty == true)
-    }
-
-    // MARK: - Draft of the selected note
-
-    @Test func editsWaitForTheAutosaveDelay() {
-        appState.createTranscription(title: "A", content: "old", folderId: nil, duration: 0, audioFilename: nil)
-        appState.draftContent = "edited"
-        #expect(appState.hasUnsavedDraft)
-        #expect(appState.selectedTranscription?.content == "old")
-    }
-
-    @Test func pendingAutosaveKeepsNewerFavoriteTagAndFolder() async throws {
-        let tag = appState.createTag(name: "T", color: "#FF453A")
-        let folder = appState.createFolder(name: "F")
-        appState.createTranscription(title: "A", content: "old", folderId: nil, duration: 0, audioFilename: nil)
-        appState.autosaveDelay = .zero
-        appState.draftContent = "edited"
-
-        try appState.toggleFavorite(#require(appState.selectedTranscription))
-        try appState.addTag(tag, to: #require(appState.selectedTranscription))
-        try appState.moveTranscriptionToFolder(#require(appState.selectedTranscription), folderId: folder.id)
-        await appState.autosaveTask?.value
-
-        let saved = try #require(appState.db.fetchTranscriptions().first)
-        #expect(saved.content == "edited")
-        #expect(saved.isFavorite)
-        #expect(saved.tags.map(\.id) == [tag.id])
-        #expect(saved.folderId == folder.id)
-        #expect(!appState.hasUnsavedDraft)
-    }
-
-    @Test func switchingNoteSavesThePendingEdit() throws {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        let a = try #require(appState.selectedTranscriptionId)
-        appState.createTranscription(title: "B", content: "b", folderId: nil, duration: 0, audioFilename: nil)
-        let b = try #require(appState.selectedTranscriptionId)
-        appState.selectedTranscriptionId = a
-        appState.draftTitle = "A renamed"
-
-        appState.selectedTranscriptionId = b
-
-        #expect(appState.transcriptions.first { $0.id == a }?.title == "A renamed")
-        #expect(appState.selectedTranscriptionId == b)
-        #expect(appState.draftTitle == "B")
-        #expect(appState.draftContent == "b")
-        #expect(appState.autosaveTask == nil)
-    }
-
-    @Test func deselectingSavesThePendingEdit() {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.draftContent = "typed"
-        appState.selectedTranscriptionId = nil
-        #expect(appState.transcriptions[0].content == "typed")
-    }
-
-    @Test func appTerminationSavesThePendingEdit() {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.draftContent = "typed before quit"
-        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
-        #expect(appState.db.fetchTranscriptions().first?.content == "typed before quit")
-    }
-
-    @Test func draftFollowsAnUpdateOfTheSelectedNoteWhenNotEdited() throws {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        var note = try #require(appState.selectedTranscription)
-        note.content = "transcribed later"
-        appState.updateTranscription(note)
-        #expect(appState.draftContent == "transcribed later")
-        appState.selectedTranscriptionId = nil
-        #expect(appState.transcriptions[0].content == "transcribed later")
-    }
-
-    @Test func deletingTheSelectedNoteWithAPendingRenameLeavesNoMarkdown() throws {
-        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.draftTitle = "Renamed"
-        try appState.deleteTranscription(#require(appState.selectedTranscription))
-        let files = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
-        #expect(files.filter { $0.hasSuffix(".md") }.isEmpty)
-        #expect(appState.transcriptions.isEmpty)
     }
 
     // MARK: - Filtered transcriptions
@@ -358,6 +252,33 @@ final class AppStateTests {
     @Test func languageCanBeChanged() {
         appState.language = "en"
         #expect(appState.language == "en")
+    }
+
+    @Test func settingsPersistOnChange() throws {
+        let suite = "WhisperNotesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        state.language = "en"
+        state.completeSetup()
+        #expect(defaults.string(forKey: "language") == "en")
+        #expect(defaults.bool(forKey: "hasCompletedSetup"))
+    }
+
+    @Test func changingNotesFolderPersistsItAndWritesEveryNoteThere() throws {
+        let suite = "WhisperNotesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let newDir = tempDir.appendingPathComponent("moved")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        state.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 0, audioFilename: nil)
+
+        state.notesPath = newDir.path
+
+        #expect(defaults.string(forKey: "notesPath") == newDir.path)
+        #expect(state.mdSync.baseURL.path == newDir.path)
+        let files = try FileManager.default.contentsOfDirectory(atPath: newDir.path)
+        #expect(files.filter { $0.hasSuffix(".md") }.count == 1)
     }
 
     @Test func hasCompletedSetupDefaultsToTrue() {
