@@ -55,7 +55,7 @@ final class AppStateTests {
     @Test func deleteTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
-        appState.selectedTranscription = t
+        appState.selectedTranscriptionId = t.id
         appState.deleteTranscription(t)
         #expect(appState.transcriptions.isEmpty)
         #expect(appState.selectedTranscription == nil)
@@ -69,6 +69,33 @@ final class AppStateTests {
         #expect(appState.transcriptions[0].isFavorite)
         appState.toggleFavorite(appState.transcriptions[0])
         #expect(!appState.transcriptions[0].isFavorite)
+    }
+
+    // MARK: - Selection
+
+    @Test func updatingAnotherNoteKeepsTheSelection() throws {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.createTranscription(title: "B", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        let a = try #require(appState.transcriptions.first { $0.title == "A" })
+        let b = try #require(appState.transcriptions.first { $0.title == "B" })
+        appState.selectedTranscriptionId = b.id
+
+        var edited = a
+        edited.content = "saved later"
+        appState.updateTranscription(edited)
+        appState.toggleFavorite(a)
+        appState.moveTranscriptionToFolder(a, folderId: appState.createFolder(name: "F").id)
+
+        #expect(appState.selectedTranscriptionId == b.id)
+    }
+
+    @Test func selectedNoteReflectsDeletedTag() {
+        let tag = appState.createTag(name: "T", color: "#FF453A")
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.addTag(tag, to: appState.transcriptions[0])
+        #expect(appState.selectedTranscription?.tags.count == 1)
+        appState.deleteTag(tag)
+        #expect(appState.selectedTranscription?.tags.isEmpty == true)
     }
 
     // MARK: - Filtered transcriptions
@@ -351,7 +378,7 @@ final class AppStateTests {
 
     @Test func deleteSelectedItemDeletesTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.selectedTranscription = appState.transcriptions[0]
+        appState.selectedTranscriptionId = appState.transcriptions[0].id
         appState.deleteSelectedItem()
         #expect(appState.transcriptionToDelete != nil)
         #expect(appState.folderToDelete == nil)
@@ -361,13 +388,13 @@ final class AppStateTests {
         appState.createFolder(name: "F")
         let folder = appState.folders[0]
         appState.sidebarSelection = .folder(folder.id)
-        appState.selectedTranscription = nil
+        appState.selectedTranscriptionId = nil
         appState.deleteSelectedItem()
         #expect(appState.folderToDelete != nil)
     }
 
     @Test func toggleFavoriteSelectedWithNoSelection() {
-        appState.selectedTranscription = nil
+        appState.selectedTranscriptionId = nil
         appState.toggleFavoriteSelected() // Should not crash
     }
 

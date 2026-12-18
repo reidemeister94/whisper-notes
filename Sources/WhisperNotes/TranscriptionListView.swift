@@ -56,9 +56,9 @@ struct TranscriptionListView: View {
             if state.filteredTranscriptions.isEmpty {
                 emptyState
             } else {
-                List(state.filteredTranscriptions, selection: $state.selectedTranscription) { transcription in
+                List(state.filteredTranscriptions, selection: $state.selectedTranscriptionId) { transcription in
                     TranscriptionRow(transcription: transcription)
-                        .tag(transcription)
+                        .tag(transcription.id)
                         .draggable(transcription)
                         .contextMenu {
                             Button(transcription.isFavorite ? "Remove from Favorites" : "Add to Favorites") {

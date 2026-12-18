@@ -10,7 +10,7 @@ public final class AppState: ObservableObject {
 
     // Navigation
     @Published public var sidebarSelection: SidebarSelection? = .all
-    @Published public var selectedTranscription: Transcription?
+    @Published public var selectedTranscriptionId: UUID?
     @Published public var searchText = ""
 
     // Recording
@@ -86,6 +86,11 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// Read from `transcriptions` so a reload never leaves a stale copy selected.
+    public var selectedTranscription: Transcription? {
+        transcriptions.first { $0.id == selectedTranscriptionId }
+    }
+
     // MARK: - Filtered transcriptions
 
     var filteredTranscriptions: [Transcription] {
@@ -132,7 +137,7 @@ public final class AppState: ObservableObject {
         let folderName = folders.first { $0.id == folderId }?.name
         mdSync.write(t, folderName: folderName)
         reload()
-        selectedTranscription = transcriptions.first { $0.id == t.id }
+        selectedTranscriptionId = t.id
         if let folderId {
             sidebarSelection = .folder(folderId)
         }
@@ -151,15 +156,14 @@ public final class AppState: ObservableObject {
         mdSync.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
 
         reload()
-        selectedTranscription = transcriptions.first { $0.id == t.id }
     }
 
     func deleteTranscription(_ t: Transcription) {
         let folderName = folders.first { $0.id == t.folderId }?.name
         mdSync.delete(t, folderName: folderName)
         db.deleteTranscription(t.id)
-        if selectedTranscription?.id == t.id {
-            selectedTranscription = nil
+        if selectedTranscriptionId == t.id {
+            selectedTranscriptionId = nil
         }
         reload()
     }
