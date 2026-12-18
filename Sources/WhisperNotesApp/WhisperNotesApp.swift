@@ -32,21 +32,6 @@ struct WhisperNotesApp: App {
         }
     }
 
-    private var isFolderSelected: Bool {
-        if case let .folder(id) = appState.sidebarSelection,
-           id != SidebarSelection.uncategorizedFolderID
-        {
-            return appState.folders.contains { $0.id == id }
-        }
-        return false
-    }
-
-    private var favoriteMenuLabel: String {
-        appState.selectedTranscription?.isFavorite == true
-            ? "Remove from Favorites"
-            : "Add to Favorites"
-    }
-
     var body: some Scene {
         WindowGroup(id: QuickCaptureMenu.mainWindowID) {
             ContentView()
@@ -64,45 +49,7 @@ struct WhisperNotesApp: App {
         .windowStyle(.titleBar)
         .defaultSize(width: 1100, height: 700)
         .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("New Recording") {
-                    appState.showRecording = true
-                }
-                .keyboardShortcut("n", modifiers: [.command])
-
-                Button("New Folder") {
-                    appState.createFolder(name: "New Folder")
-                }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-
-                Button("Import Audio…") {
-                    appState.chooseAudioToImport()
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
-            }
-
-            CommandGroup(after: .pasteboard) {
-                Button("Delete") {
-                    appState.deleteSelectedItem()
-                }
-                .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(appState.selectedTranscription == nil && !isFolderSelected)
-            }
-
-            CommandGroup(before: .textEditing) {
-                Button("Find") {
-                    appState.searchFocusTrigger += 1
-                }
-                .keyboardShortcut("f", modifiers: .command)
-            }
-
-            CommandGroup(after: .toolbar) {
-                Button(favoriteMenuLabel) {
-                    appState.toggleFavoriteSelected()
-                }
-                .keyboardShortcut("d", modifiers: .command)
-                .disabled(appState.selectedTranscription == nil)
-            }
+            AppCommands(state: appState)
         }
 
         Settings {

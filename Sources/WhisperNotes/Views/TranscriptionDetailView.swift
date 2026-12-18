@@ -1,12 +1,12 @@
+import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
+/// One note: title and text first, quiet facts under the title, the player floating at the foot, actions in the toolbar.
 struct TranscriptionDetailView: View {
     let transcription: Transcription
     @ObservedObject var draft: NoteDraft
     @EnvironmentObject var state: AppState
     @State private var showTagPicker = false
-    @FocusState private var isContentFocused: Bool
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -16,202 +16,132 @@ struct TranscriptionDetailView: View {
     }()
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Top bar: title + toolbar (SnippetsLab style)
-            HStack(spacing: 0) {
-                TextField("Title", text: $draft.title)
-                    .font(.title2.bold())
-                    .textFieldStyle(.plain)
-                    .onSubmit { state.flushDraft() }
-
-                Spacer(minLength: 16)
-
-                // Toolbar icons
-                HStack(spacing: 4) {
-                    // Favorite
-                    ToolbarIconButton(
-                        icon: transcription.isFavorite ? "star.fill" : "star",
-                        color: transcription.isFavorite ? .yellow : nil,
-                        help: "Toggle favorite"
-                    ) {
-                        state.toggleFavorite(transcription)
-                    }
-
-                    // Tags popover
-                    ToolbarIconButton(icon: "tag", help: "Manage tags") {
-                        showTagPicker.toggle()
-                    }
-                    .popover(isPresented: $showTagPicker, arrowEdge: .bottom) {
-                        TagPickerView(transcription: transcription)
-                            .frame(width: 280, height: 300)
-                    }
-
-                    // Copy
-                    ToolbarIconButton(icon: "doc.on.doc", help: "Copy to clipboard") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(draft.content, forType: .string)
-                    }
-
-                    // Export
-                    ToolbarIconButton(icon: "square.and.arrow.up", help: "Export") {
-                        exportMarkdown()
-                    }
-
-                    // More menu
-                    Menu {
-                        if let folderName = state.folderName(for: transcription.folderId) {
-                            Label(folderName, systemImage: "folder")
-                        }
-                        Divider()
-
-                        Menu("Move to Folder") {
-                            Button("No Folder") {
-                                state.moveTranscriptionToFolder(transcription, folderId: nil)
-                            }
-                            Divider()
-                            ForEach(state.folders) { folder in
-                                Button(folder.name) {
-                                    state.moveTranscriptionToFolder(transcription, folderId: folder.id)
-                                }
-                            }
-                        }
-
-                        Button("Show in Finder") {
-                            openInFinder()
-                        }
-
-                        Button("Transcribe Again…") {
-                            state.transcriptionRequestNoteId = transcription.id
-                        }
-                        .disabled(transcription.audioFilename == nil || state.isAwaitingText(transcription.id))
-
-                        Divider()
-
-                        Button("Delete", role: .destructive) {
-                            state.confirmDeleteNotes([transcription.id])
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
-                            .contentShape(Rectangle())
-                    }
-                    .menuStyle(.borderlessButton)
-                    .frame(width: 32)
-                    .accessibilityLabel("More options")
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .background(.bar)
-
-            Divider()
-
-            // Metadata bar
-            HStack(spacing: 16) {
-                Label(Self.dateFormatter.string(from: transcription.createdAt), systemImage: "calendar")
-
-                if transcription.duration > 0 {
-                    Label(durationString, systemImage: "waveform")
-                }
-
-                if !transcription.tags.isEmpty {
-                    HStack(spacing: 5) {
-                        ForEach(transcription.tags) { tag in
-                            Text(tag.name)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .background(Color(hex: tag.color).opacity(0.15))
-                                .foregroundStyle(Color(hex: tag.color))
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-
-                Spacer()
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(.bar.opacity(0.5))
-
-            Divider()
-
-            // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
-            if let audio = state.audioURL(for: transcription) {
-                AudioPlayerBar(url: audio)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 6)
-                Divider()
-            }
-
+        VStack(alignment: .leading, spacing: 0) {
+            header
             TranscriptionStatusBanner(note: transcription)
-
-            // Content editor
             TextEditor(text: $draft.content)
                 .font(.body)
+                .lineSpacing(3)
                 .scrollContentBackground(.hidden)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .focused($isContentFocused)
+                .padding(.horizontal, 19)
+                .padding(.top, 8)
                 // Read-only until the text arrives, so no typing can be overwritten by it.
                 .disabled(state.isAwaitingText(transcription.id))
-
-            Divider()
-
-            // Bottom status bar
-            HStack {
-                Text("\(wordCount) words")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-
-                Spacer()
-
-                if state.hasUnsavedDraft {
-                    Button("Save") { state.flushDraft() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .keyboardShortcut("s", modifiers: .command)
-                        .accessibilityHint("Save pending changes to title and content")
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
-            .background(.bar)
         }
+        // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
+        .safeAreaInset(edge: .bottom) {
+            if let audio = state.audioURL(for: transcription) {
+                AudioPlayerBar(url: audio)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .floatingGlass()
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 16)
+            }
+        }
+        .toolbar { toolbar }
         .onDisappear { state.flushDraft() }
     }
 
-    // MARK: - Helpers
-
-    private var wordCount: Int {
-        draft.content.split(whereSeparator: { $0.isWhitespace }).count
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Title", text: $draft.title)
+                .font(.title.weight(.semibold))
+                .textFieldStyle(.plain)
+                .onSubmit { state.flushDraft() }
+            facts
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
     }
 
-    private var durationString: String {
-        let m = Int(transcription.duration) / 60
-        let s = Int(transcription.duration) % 60
-        return String(format: "%d:%02d", m, s)
-    }
-
-    private func exportMarkdown() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(draft.title).md"
-        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-        panel.begin { response in
-            if response == .OK, let url = panel.url {
-                let content = "# \(draft.title)\n\n\(draft.content)\n"
-                try? content.write(to: url, atomically: true, encoding: .utf8)
+    /// Date, length, words and tags on one quiet line.
+    private var facts: some View {
+        HStack(spacing: 6) {
+            Text(Self.dateFormatter.string(from: transcription.createdAt))
+            if transcription.duration > 0 {
+                Text("\u{00B7}")
+                Text(AudioPlayback.timeLabel(transcription.duration)).monospacedDigit()
             }
+            Text("\u{00B7}")
+            Text(wordCount == 1 ? "1 word" : "\(wordCount) words")
+            ForEach(transcription.tags) { tag in
+                HStack(spacing: 3) {
+                    Circle().fill(Color(hex: tag.color)).frame(width: 7, height: 7)
+                    Text(tag.name)
+                }
+                .padding(.leading, 6)
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Button {
+                state.toggleFavorite(transcription)
+            } label: {
+                Label("Favorite", systemImage: transcription.isFavorite ? "star.fill" : "star")
+            }
+            .help(transcription.isFavorite ? "Remove from Favorites (\u{2318}D)" : "Add to Favorites (\u{2318}D)")
+
+            Button {
+                showTagPicker.toggle()
+            } label: {
+                Label("Tags", systemImage: "tag")
+            }
+            .help("Tags")
+            .popover(isPresented: $showTagPicker, arrowEdge: .bottom) {
+                TagPickerView(transcription: transcription)
+                    .frame(width: 280, height: 300)
+            }
+
+            Button {
+                NoteExport.run([transcription.id], state: state)
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+            }
+            .help("Export as Markdown")
+
+            moreMenu
         }
     }
 
+    private var moreMenu: some View {
+        Menu {
+            Button("Copy Text") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(draft.content, forType: .string)
+            }
+            MoveToFolderMenu(ids: [transcription.id])
+            Button("Show in Finder") { openInFinder() }
+            Button("Transcribe Again\u{2026}") {
+                state.transcriptionRequestNoteId = transcription.id
+            }
+            .disabled(transcription.audioFilename == nil || state.isAwaitingText(transcription.id))
+            Divider()
+            Button("Delete\u{2026}", role: .destructive) {
+                state.confirmDeleteNotes([transcription.id])
+            }
+        } label: {
+            Label("More", systemImage: "ellipsis")
+        }
+        .help("More")
+    }
+
+    private var wordCount: Int {
+        draft.content.split(whereSeparator: \.isWhitespace).count
+    }
+
     private func openInFinder() {
-        let folderName = state.folderName(for: transcription.folderId)
         var dir = URL(fileURLWithPath: state.notesPath)
-        if let f = folderName { dir = dir.appendingPathComponent(f) }
+        if let folder = state.folderName(for: transcription.folderId) {
+            dir = dir.appendingPathComponent(folder)
+        }
         NSWorkspace.shared.open(dir)
     }
 }

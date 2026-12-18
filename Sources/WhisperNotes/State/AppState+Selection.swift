@@ -24,12 +24,18 @@ extension AppState {
         }
     }
 
-    /// Like Finder's labels: favorites all of them unless every one already is.
+    /// Cmd+D. Like Finder's tags: favorites all of them unless every one already is.
     public func toggleFavoriteSelected() {
-        let notes = selectedNotes
-        guard !notes.isEmpty else { return }
-        let favorite = !notes.allSatisfy(\.isFavorite)
-        updateNotes(selectedNoteIds) { $0.isFavorite = favorite }
+        toggleFavorite(selectedNoteIds)
+    }
+
+    func toggleFavorite(_ ids: Set<UUID>) {
+        let favorite = !areAllFavorites(ids)
+        updateNotes(ids) { $0.isFavorite = favorite }
+    }
+
+    func areAllFavorites(_ ids: Set<UUID>) -> Bool {
+        transcriptions.lazy.filter { ids.contains($0.id) }.allSatisfy(\.isFavorite)
     }
 
     /// The selected notes travel together when the dragged row is one of them.

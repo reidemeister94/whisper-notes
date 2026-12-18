@@ -14,42 +14,18 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $state.sidebarSelection) {
-            // Favorites (smart folders)
-            Section("Favorites") {
-                sidebarRow(
-                    "All Transcriptions",
-                    icon: "tray.full",
-                    iconColor: .blue,
-                    count: state.transcriptions.count
-                )
-                .tag(SidebarSelection.all)
-
-                sidebarRow(
-                    "Favorites",
-                    icon: "star.fill",
-                    iconColor: .yellow,
-                    count: state.transcriptions.filter(\.isFavorite).count
-                )
-                .tag(SidebarSelection.favorites)
-
-                sidebarRow(
-                    "Recent",
-                    icon: "clock",
-                    iconColor: .green,
-                    count: recentCount
-                )
-                .tag(SidebarSelection.recent)
-
-                sidebarRow(
-                    "Uncategorized",
-                    icon: "archivebox",
-                    iconColor: .gray,
-                    count: state.transcriptions.filter { $0.folderId == nil }.count
-                )
-                .tag(SidebarSelection.folder(SidebarSelection.uncategorizedFolderID))
-                .dropDestination(for: String.self) { items, _ in
-                    state.handleDrop(uuidStrings: items, targetFolderId: nil)
-                }
+            Section("Library") {
+                sidebarRow("All Notes", icon: "tray.full", count: state.transcriptions.count)
+                    .tag(SidebarSelection.all)
+                sidebarRow("Favorites", icon: "star", count: state.transcriptions.filter(\.isFavorite).count)
+                    .tag(SidebarSelection.favorites)
+                sidebarRow("Recent", icon: "clock", count: recentCount)
+                    .tag(SidebarSelection.recent)
+                sidebarRow("Uncategorized", icon: "tray", count: state.transcriptions.filter { $0.folderId == nil }.count)
+                    .tag(SidebarSelection.folder(SidebarSelection.uncategorizedFolderID))
+                    .dropDestination(for: String.self) { items, _ in
+                        state.handleDrop(uuidStrings: items, targetFolderId: nil)
+                    }
             }
 
             // Folders
@@ -65,26 +41,21 @@ struct SidebarView: View {
                                 renamingFolder = nil
                             }
                     } else {
-                        sidebarRow(
-                            folder.name,
-                            icon: "folder.fill",
-                            iconColor: .blue,
-                            count: folder.transcriptionCount
-                        )
-                        .tag(SidebarSelection.folder(folder.id))
-                        .dropDestination(for: String.self) { items, _ in
-                            state.handleDrop(uuidStrings: items, targetFolderId: folder.id)
-                        }
-                        .contextMenu {
-                            Button("Rename") {
-                                renameText = folder.name
-                                renamingFolder = folder
+                        sidebarRow(folder.name, icon: "folder", count: folder.transcriptionCount)
+                            .tag(SidebarSelection.folder(folder.id))
+                            .dropDestination(for: String.self) { items, _ in
+                                state.handleDrop(uuidStrings: items, targetFolderId: folder.id)
                             }
-                            Divider()
-                            Button("Delete", role: .destructive) {
-                                state.confirmDeleteFolder(folder)
+                            .contextMenu {
+                                Button("Rename") {
+                                    renameText = folder.name
+                                    renamingFolder = folder
+                                }
+                                Divider()
+                                Button("Delete", role: .destructive) {
+                                    state.confirmDeleteFolder(folder)
+                                }
                             }
-                        }
                     }
                 }
 
@@ -108,13 +79,10 @@ struct SidebarView: View {
                         isAddingFolder = true
                     } label: {
                         Image(systemName: "plus")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add folder")
+                    .buttonStyle(.borderless)
+                    .help("New Folder")
+                    .accessibilityLabel("New folder")
                 }
             }
 
@@ -122,22 +90,13 @@ struct SidebarView: View {
             Section(isExpanded: $isTagsSectionExpanded) {
                 ForEach(state.tags) { tag in
                     Label {
-                        HStack {
-                            Text(tag.name)
-                            Spacer()
-                            Text("\(tagCount(tag.id))")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 1)
-                                .background(.secondary.opacity(0.15))
-                                .clipShape(Capsule())
-                        }
+                        Text(tag.name)
                     } icon: {
+                        // The tag's color is its meaning, so it is kept; every other icon follows the accent color.
                         Image(systemName: "tag.fill")
                             .foregroundStyle(Color(hex: tag.color))
                     }
+                    .badge(tagCount(tag.id))
                     .tag(SidebarSelection.tag(tag.id))
                     .contextMenu {
                         Button("Delete", role: .destructive) {
@@ -191,37 +150,19 @@ struct SidebarView: View {
                         isAddingTag = true
                     } label: {
                         Image(systemName: "plus")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add tag")
+                    .buttonStyle(.borderless)
+                    .help("New Tag")
+                    .accessibilityLabel("New tag")
                 }
             }
         }
         .listStyle(.sidebar)
     }
 
-    private func sidebarRow(_ title: String, icon: String, iconColor: Color, count: Int) -> some View {
-        Label {
-            HStack {
-                Text(title)
-                Spacer()
-                Text("\(count)")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 1)
-                    .background(.secondary.opacity(0.15))
-                    .clipShape(Capsule())
-            }
-        } icon: {
-            Image(systemName: icon)
-                .foregroundStyle(iconColor)
-        }
+    private func sidebarRow(_ title: String, icon: String, count: Int) -> some View {
+        Label(title, systemImage: icon)
+            .badge(count)
     }
 
     private var recentCount: Int {

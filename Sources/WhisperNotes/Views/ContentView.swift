@@ -5,28 +5,18 @@ public struct ContentView: View {
 
     public init() {}
 
-    private var deleteTitle: String {
-        let ids = state.notesToDelete ?? []
-        if ids.count == 1, let note = state.transcriptions.first(where: { ids.contains($0.id) }) {
-            return "Delete \u{201C}\(note.title)\u{201D}?"
-        }
-        return "Delete \(ids.count) notes?"
-    }
-
     public var body: some View {
         NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         } content: {
             TranscriptionListView()
-                .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 400)
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
-            if let selected = state.selectedTranscription {
-                TranscriptionDetailView(transcription: selected, draft: state.draft)
-            } else {
-                EmptyDetailView()
-            }
+            detail
         }
+        .searchable(text: $state.searchText, placement: .toolbar, prompt: "Search")
+        .searchFocus(trigger: state.searchFocusTrigger)
         .sheet(isPresented: $state.showRecording, onDismiss: {
             state.reload()
         }, content: {
@@ -40,86 +30,62 @@ public struct ContentView: View {
                 TranscribeSheet(note: note)
             }
         }
-        .alert(
-            deleteTitle,
-            isPresented: Binding(
-                get: { state.notesToDelete != nil },
-                set: { if !$0 { state.notesToDelete = nil } }
-            )
-        ) {
-            Button("Delete", role: .destructive) {
-                state.executeDeleteNotes()
-            }
-            Button("Cancel", role: .cancel) {
-                state.notesToDelete = nil
-            }
+        .alert(deleteTitle, isPresented: isAsking(\.notesToDelete)) {
+            Button("Delete", role: .destructive) { state.executeDeleteNotes() }
+            Button("Cancel", role: .cancel) { state.notesToDelete = nil }
         } message: {
             Text("This cannot be undone.")
         }
         .alert(
-            "Delete Folder",
-            isPresented: Binding(
-                get: { state.folderToDelete != nil },
-                set: { if !$0 { state.folderToDelete = nil } }
-            ),
-            presenting: state.folderToDelete
-        ) { _ in
-            Button("Delete", role: .destructive) {
-                state.executeDeleteFolder()
-            }
-            Button("Cancel", role: .cancel) {
-                state.folderToDelete = nil
-            }
-        } message: { folder in
-            Text("Delete folder \"\(folder.name)\"? Transcriptions will be moved to Uncategorized.")
-        }
-        .alert(
-            "Error",
-            isPresented: Binding(
-                get: { state.errorMessage != nil },
-                set: { if !$0 { state.errorMessage = nil } }
-            )
+            "Delete the folder \u{201C}\(state.folderToDelete?.name ?? "")\u{201D}?",
+            isPresented: isAsking(\.folderToDelete)
         ) {
+            Button("Delete", role: .destructive) { state.executeDeleteFolder() }
+            Button("Cancel", role: .cancel) { state.folderToDelete = nil }
+        } message: {
+            Text("Its notes move to Uncategorized.")
+        }
+        .alert("Something Went Wrong", isPresented: isAsking(\.errorMessage)) {
             Button("OK") { state.errorMessage = nil }
         } message: {
-            if let msg = state.errorMessage {
-                Text(msg)
-            }
+            Text(state.errorMessage ?? "")
         }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if state.selectedNoteIds.count > 1 {
+            MultipleSelectionView()
+        } else if let selected = state.selectedTranscription {
+            TranscriptionDetailView(transcription: selected, draft: state.draft)
+        } else {
+            EmptyDetailView()
+        }
+    }
+
+    private var deleteTitle: String {
+        let ids = state.notesToDelete ?? []
+        if ids.count == 1, let note = state.transcriptions.first(where: { ids.contains($0.id) }) {
+            return "Delete \u{201C}\(note.title)\u{201D}?"
+        }
+        return "Delete \(ids.count) notes?"
+    }
+
+    /// An alert shown while the optional is set; dismissing it clears the value.
+    private func isAsking(_ keyPath: ReferenceWritableKeyPath<AppState, (some Any)?>) -> Binding<Bool> {
+        Binding(
+            get: { state[keyPath: keyPath] != nil },
+            set: { if !$0 { state[keyPath: keyPath] = nil } }
+        )
     }
 }
 
+/// Nothing selected. A new install has no notes: the list column then points at the Record button below it.
 struct EmptyDetailView: View {
     @EnvironmentObject var state: AppState
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "waveform.circle")
-                .font(.system(size: 80))
-                .foregroundStyle(.quaternary)
-
-            VStack(spacing: 8) {
-                Text("Select a transcription")
-                    .font(.title2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("Or start a new recording to transcribe audio with Whisper")
-                    .font(.body)
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
-            }
-
-            Button {
-                state.showRecording = true
-            } label: {
-                Label("New Recording", systemImage: "mic.fill")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
-            .padding(.top, 4)
-            .accessibilityHint("Opens the recording dialog to capture and transcribe audio")
+        if !state.transcriptions.isEmpty {
+            ContentUnavailableView("No Note Selected", systemImage: "doc.text", description: Text("Choose a note in the list."))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

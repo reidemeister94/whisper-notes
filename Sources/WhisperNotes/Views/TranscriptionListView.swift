@@ -1,94 +1,35 @@
+import AppKit
 import SwiftUI
 
 struct TranscriptionListView: View {
     @EnvironmentObject var state: AppState
-    @FocusState private var isSearchFieldFocused: Bool
 
     var body: some View {
         let notes = state.filteredTranscriptions
-        VStack(spacing: 0) {
-            // Top bar: search + add button
-            HStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.tertiary)
-                        .font(.body)
-                    TextField("Search...", text: $state.searchText)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .focused($isSearchFieldFocused)
-                    if !state.searchText.isEmpty {
-                        Button {
-                            state.searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.tertiary)
-                                .font(.body)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
+        List(selection: $state.selectedNoteIds) {
+            ForEach(notes) { note in
+                TranscriptionRow(transcription: note)
+                    .tag(note.id)
+                    .draggable(state.dragPayload(for: note.id)) {
+                        DragPreview(count: state.selectedNoteIds.contains(note.id) ? state.selectedNoteIds.count : 1)
                     }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.secondary.opacity(0.1))
-                )
-
-                Button {
-                    state.showRecording = true
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.body)
-                        .foregroundStyle(.red)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("New Recording")
-                .accessibilityLabel("New Recording")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            Divider()
-
+        }
+        .listStyle(.inset)
+        .contextMenu(forSelectionType: UUID.self) { ids in
+            NoteActions(ids: ids)
+        }
+        .onDeleteCommand { state.confirmDeleteNotes(state.selectedNoteIds) }
+        // Cmd+A with the list focused; a focused text field or the editor handles it first and selects its text.
+        .onCommand(#selector(NSResponder.selectAll(_:))) { state.selectAllNotes() }
+        .overlay {
             if notes.isEmpty {
                 emptyState
-            } else {
-                List(notes, selection: $state.selectedTranscriptionId) { transcription in
-                    TranscriptionRow(transcription: transcription)
-                        .tag(transcription.id)
-                        .draggable(transcription)
-                        .contextMenu {
-                            Button(transcription.isFavorite ? "Remove from Favorites" : "Add to Favorites") {
-                                state.toggleFavorite(transcription)
-                            }
-
-                            if !state.folders.isEmpty {
-                                Menu("Move to Folder") {
-                                    Button("No Folder") {
-                                        state.moveTranscriptionToFolder(transcription, folderId: nil)
-                                    }
-                                    Divider()
-                                    ForEach(state.folders) { folder in
-                                        Button(folder.name) {
-                                            state.moveTranscriptionToFolder(transcription, folderId: folder.id)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Divider()
-
-                            Button("Delete", role: .destructive) {
-                                state.confirmDeleteNotes([transcription.id])
-                            }
-                        }
-                }
-                .listStyle(.plain)
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            RecordControl(capture: state.quickCapture)
+                .padding(.bottom, 16)
         }
         // Finder files arrive as URLs; a note dragged onto its own list is a String and is not accepted here.
         .dropDestination(for: URL.self) { urls, _ in
@@ -96,32 +37,42 @@ struct TranscriptionListView: View {
             state.importAudio(audio)
             return !audio.isEmpty
         }
-        .onChange(of: state.searchFocusTrigger) { _, _ in
-            isSearchFieldFocused = true
+        .navigationTitle(title)
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if !state.searchText.isEmpty {
+            ContentUnavailableView.search(text: state.searchText)
+        } else if state.transcriptions.isEmpty {
+            ContentUnavailableView {
+                Label("No Notes Yet", systemImage: "waveform")
+            } description: {
+                Text("Press Record below, or \u{2318}N, and start speaking. The note is written down on this Mac.")
+            }
+        } else {
+            ContentUnavailableView("No Notes Here", systemImage: "tray")
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            Image(systemName: state.searchText.isEmpty ? "waveform" : "doc.text.magnifyingglass")
-                .font(.system(size: 48))
-                .foregroundStyle(.quaternary)
-            if state.searchText.isEmpty {
-                Text("No transcriptions yet")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text("Record something to get started")
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
-            } else {
-                Text("No results")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
+    private var title: String {
+        switch state.sidebarSelection {
+        case .all, nil: "All Notes"
+        case .favorites: "Favorites"
+        case .recent: "Recent"
+        case let .folder(id): state.folderName(for: id) ?? "Uncategorized"
+        case let .tag(id): state.tags.first { $0.id == id }?.name ?? "Tag"
         }
-        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct DragPreview: View {
+    let count: Int
+
+    var body: some View {
+        Label(count == 1 ? "1 note" : "\(count) notes", systemImage: count == 1 ? "doc.text" : "doc.on.doc")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
     }
 }
 
@@ -131,24 +82,23 @@ struct TranscriptionRow: View {
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.dateFormat = "HH:mm"
+        f.timeStyle = .short
         return f
     }()
 
-    private static let dateFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .short
         return f
     }()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Title
-            HStack {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
                 Text(transcription.title)
-                    .font(.system(.body, weight: .medium))
+                    .font(.headline)
                     .lineLimit(1)
-                Spacer()
+                Spacer(minLength: 4)
                 TranscriptionRowBadge(note: transcription)
                 if transcription.isFavorite {
                     Image(systemName: "star.fill")
@@ -158,62 +108,49 @@ struct TranscriptionRow: View {
                 }
             }
 
-            let preview = transcription.preview
-            if !preview.isEmpty {
-                Text(preview)
-                    .font(.callout)
+            HStack(spacing: 6) {
+                Text(date)
+                    .monospacedDigit()
+                Text(transcription.preview.isEmpty ? "No text" : transcription.preview)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            .font(.subheadline)
 
-            // Tags row
-            if !transcription.tags.isEmpty {
-                HStack(spacing: 5) {
-                    ForEach(transcription.tags.prefix(4)) { tag in
-                        Text(tag.name)
-                            .font(.caption)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color(hex: tag.color).opacity(0.15))
-                            .foregroundStyle(Color(hex: tag.color))
-                            .clipShape(Capsule())
-                    }
-                }
-            }
-
-            // Bottom row: folder + date
-            HStack(spacing: 6) {
-                if let folderName = state.folderName(for: transcription.folderId) {
-                    Image(systemName: "folder")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                    Text(folderName)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                if transcription.duration > 0 {
-                    Text(AudioPlayback.timeLabel(transcription.duration))
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .monospacedDigit()
-                        .accessibilityLabel("Duration \(AudioPlayback.timeLabel(transcription.duration))")
-                }
-                Text(relativeDate)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .monospacedDigit()
+            if !transcription.tags.isEmpty || showsFolder {
+                details
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 
-    private var relativeDate: String {
-        let cal = Calendar.current
-        if cal.isDateInToday(transcription.createdAt) {
-            return Self.timeFormatter.string(from: transcription.createdAt)
+    /// Folder and tags, quiet; the folder only where the list mixes folders.
+    private var details: some View {
+        HStack(spacing: 8) {
+            if showsFolder, let name = state.folderName(for: transcription.folderId) {
+                Label(name, systemImage: "folder")
+            }
+            ForEach(transcription.tags.prefix(3)) { tag in
+                HStack(spacing: 3) {
+                    Circle().fill(Color(hex: tag.color)).frame(width: 7, height: 7)
+                    Text(tag.name)
+                }
+            }
         }
-        return Self.dateFormatter.localizedString(for: transcription.createdAt, relativeTo: Date())
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    private var showsFolder: Bool {
+        guard transcription.folderId != nil else { return false }
+        if case .folder = state.sidebarSelection { return false }
+        return true
+    }
+
+    private var date: String {
+        Calendar.current.isDateInToday(transcription.createdAt)
+            ? Self.timeFormatter.string(from: transcription.createdAt)
+            : Self.dateFormatter.string(from: transcription.createdAt)
     }
 }
