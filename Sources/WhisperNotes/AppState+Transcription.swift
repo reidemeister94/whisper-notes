@@ -112,7 +112,7 @@ extension AppState {
             flushDraft()
         }
         guard var note = transcriptions.first(where: { $0.id == noteId }) else { return }
-        note.content = text
+        note.content = applyVocabulary(to: text)
         updateTranscription(note)
         transcriptionStates[noteId] = nil
     }
