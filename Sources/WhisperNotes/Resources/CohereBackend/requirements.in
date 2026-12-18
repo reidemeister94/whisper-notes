@@ -1,0 +1,4 @@
+# Direct dependency. Regenerate requirements.txt after a change (macOS 14 is the app minimum;
+# mlx 0.33 ships no macOS 14 wheels):
+# MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile requirements.in -o requirements.txt --python-version 3.12 --python-platform aarch64-apple-darwin
+mlx-audio==0.6.12
