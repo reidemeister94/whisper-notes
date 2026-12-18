@@ -9,7 +9,16 @@ APP_BUNDLE="${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 
 echo "Building ${APP_NAME}..."
-Tools/dev-env swift build -c release 2>&1
+# SwiftPM records the deployment target (14.0) as the SDK version. macOS then treats the app as built before
+# macOS 26 and draws the old window, toolbar and sidebar style with no Liquid Glass. Record the real SDK version.
+SDK_VERSION=$(Tools/dev-env sh -c 'xcrun --show-sdk-version')
+Tools/dev-env swift build -c release \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "${SDK_VERSION}" 2>&1
+
+if ! otool -l "${BUILD_DIR}/${APP_NAME}" | grep -A4 LC_BUILD_VERSION | grep -q "sdk ${SDK_VERSION}"; then
+    echo "Error: the binary does not record SDK ${SDK_VERSION}; the app would run in the pre-macOS 26 style"
+    exit 1
+fi
 
 # Verify binary was created
 if [ ! -f "${BUILD_DIR}/${APP_NAME}" ]; then
