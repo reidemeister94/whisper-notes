@@ -38,6 +38,7 @@ To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your 
 | `make build-release` | Release build |
 | `make test` | Runs every Swift test; the benchmarks and the integration test skip themselves |
 | `make bench` | Runs the benchmarks on a release build |
+| `make screenshots` | Renders the README images into `docs/images` |
 | `make lint` | SwiftLint in strict mode on `Sources/` and `Tests/`, as CI does |
 | `make lint-fix` | SwiftLint with automatic fixes |
 | `make format` | SwiftFormat on `Sources/` and `Tests/` |
@@ -72,6 +73,8 @@ WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" Tools/dev-env s
 ```
 
 The benchmarks run with `make bench`, on generated data in a temporary folder. On a MacBook Pro M4 Pro with 5,000 notes, loading every note takes 11 ms, updating one note and reloading takes 13 ms, a search takes 15 ms, and a keystroke in the editor renders in about 2 ms (medians, 2026-12-18). Other suites time the vocabulary and the live-preview segmenting. To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. Time each step with `Benchmark.measure` and print the rows with `Benchmark.report`. `Benchmarks/PersistenceBenchmarks.swift` is a short example.
+
+`make screenshots` renders the README images from the real views, light and dark, on fictional notes in a temporary folder, with no screen-recording permission. Run it after a visible UI change and commit the PNGs; the suite is in `Screenshots/`.
 
 ### Backend tests
 
