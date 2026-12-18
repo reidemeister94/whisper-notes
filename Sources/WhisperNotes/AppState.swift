@@ -32,12 +32,16 @@ public final class AppState: ObservableObject {
 
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.
-    @Published var draftTitle = "" {
-        didSet { scheduleAutosave() }
+    let draft = NoteDraft()
+
+    var draftTitle: String {
+        get { draft.title }
+        set { draft.title = newValue }
     }
 
-    @Published var draftContent = "" {
-        didSet { scheduleAutosave() }
+    var draftContent: String {
+        get { draft.content }
+        set { draft.content = newValue }
     }
 
     /// The note as it was when loaded into the draft; the draft has edits when it differs from it.
@@ -48,6 +52,10 @@ public final class AppState: ObservableObject {
 
     /// Recording
     @Published public var showRecording = false
+    /// Owns the one recorder, shared by the recording sheet, the global shortcut and the menu bar.
+    lazy var quickCapture = LiveQuickCapture(appState: self, defaults: defaults) { [db] in
+        AudioRecorder(directory: db.audioDirectory)
+    }
 
     // Transcription (see AppState+Transcription.swift). Per-note state is runtime only:
     // a note with audio and no text is, by definition, not transcribed.
@@ -116,9 +124,10 @@ public final class AppState: ObservableObject {
 
         reload()
         mdSync.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
-        flushDraftOnTermination()
+        observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
+        recoverInterruptedRecordings()
     }
 
     init(
@@ -140,7 +149,7 @@ public final class AppState: ObservableObject {
         backendStatus = backend.status()
         self.engine = engine ?? TranscriptionEngine(launcher: backend.makeLauncher())
         reload()
-        flushDraftOnTermination()
+        observeDraft()
         observeEngine()
     }
 
@@ -191,7 +200,9 @@ public final class AppState: ObservableObject {
         }
     }
 
-    private func flushDraftOnTermination() {
+    /// Saves the draft after the last edit, and at quit.
+    private func observeDraft() {
+        draft.onEdit = { [weak self] in self?.scheduleAutosave() }
         // Synchronous on the posting (main) thread: an async hop would run after the process is gone.
         terminationObserver = NotificationCenter.default
             .publisher(for: NSApplication.willTerminateNotification)

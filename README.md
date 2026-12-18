@@ -61,7 +61,7 @@ Most transcription tools send your audio to someone else's server. WhisperNotes 
 ```bash
 git clone https://github.com/reidemeister94/whisper-notes.git
 cd whisper-notes
-./build.sh
+make app-bundle
 
 # Optional: copy to Applications
 cp -r WhisperNotes.app /Applications/
@@ -100,7 +100,7 @@ Native SwiftUI shell; transcription runs in a local Python subprocess.
 - **Markdown sync** — Every save writes a `.md` with YAML frontmatter (SQLite is authoritative; sync is one-way, app → filesystem).
 - **Transcription backend** — the bundled `cohere_transcribe.py` runs Cohere Transcribe with MLX-Audio in its own venv.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams and the database schema.
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and the database schema.
 
 ### Data locations
 
@@ -123,7 +123,7 @@ make lint                # Run SwiftLint
 make format              # Run SwiftFormat
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for code style and PR guidelines.
+See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for code style and PR guidelines.
 
 ---
 
@@ -142,7 +142,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for code style and PR guidelines.
 
 ## Contributing
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commit conventions, and how to open a PR.
+Contributions are welcome — see [CONTRIBUTING.md](docs/CONTRIBUTING.md) for setup, commit conventions, and how to open a PR.
 
 ## License
 

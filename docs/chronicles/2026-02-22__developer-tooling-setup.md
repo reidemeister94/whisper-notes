@@ -1,7 +1,12 @@
-# Developer Tooling Setup — Pre-commit, Makefile, SwiftLint, SwiftFormat
+---
+type: decision
+description: Why the project uses pre-commit, a Makefile, SwiftLint, SwiftFormat and commitizen.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 0002__2026-02-22__developer-tooling-setup.md
-> Status: Completed
+# Developer Tooling Setup — Pre-commit, Makefile, SwiftLint, SwiftFormat
 
 ## Context
 

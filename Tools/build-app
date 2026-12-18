@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 APP_NAME="WhisperNotes"
 BUILD_DIR=".build/release"
@@ -9,7 +9,7 @@ APP_BUNDLE="${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 
 echo "Building ${APP_NAME}..."
-scripts/dev-env swift build -c release 2>&1
+Tools/dev-env swift build -c release 2>&1
 
 # Verify binary was created
 if [ ! -f "${BUILD_DIR}/${APP_NAME}" ]; then
@@ -23,8 +23,8 @@ mkdir -p "${CONTENTS}/MacOS"
 mkdir -p "${CONTENTS}/Resources"
 
 cp "${BUILD_DIR}/${APP_NAME}" "${CONTENTS}/MacOS/${APP_NAME}"
-cp "Resources/Info.plist" "${CONTENTS}/Info.plist"
-cp "Resources/AppIcon.icns" "${CONTENTS}/Resources/AppIcon.icns"
+cp "Packaging/Info.plist" "${CONTENTS}/Info.plist"
+cp "Packaging/AppIcon.icns" "${CONTENTS}/Resources/AppIcon.icns"
 
 RESOURCE_BUNDLE="${BUILD_DIR}/${APP_NAME}_WhisperNotesLib.bundle"
 if [ ! -d "${RESOURCE_BUNDLE}" ]; then

@@ -3,7 +3,7 @@
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 # Sets SDKROOT/TOOLCHAIN_DIR when only the Command Line Tools are installed; a no-op with Xcode.
-DEV_ENV := scripts/dev-env
+DEV_ENV := Tools/dev-env
 
 # ─── Housekeeping ────────────────────────────────────────────────────
 
@@ -75,7 +75,7 @@ format:
 # ─── App Bundle ──────────────────────────────────────────────────────
 
 app-bundle:
-	./build.sh
+	Tools/build-app
 
 # ─── Versioning (commitizen) ─────────────────────────────────────────
 

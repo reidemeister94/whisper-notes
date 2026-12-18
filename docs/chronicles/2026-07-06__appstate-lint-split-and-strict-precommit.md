@@ -1,7 +1,12 @@
-# Fix CI lint failure: split AppState + strict pre-commit
+---
+type: decision
+description: Why AppState is split into extension files and why pre-commit runs SwiftLint in strict mode.
+status: active
+archived: false
+work_status: completed
+---
 
-> Chronicle: 0007__2026-07-06__appstate-lint-split-and-strict-precommit.md
-> Status: Completed
+# Fix CI lint failure: split AppState + strict pre-commit
 
 ## Context
 

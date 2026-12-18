@@ -21,6 +21,8 @@ public struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            QuickCaptureSettingsSection()
+
             VocabularySettingsView()
 
             Section("Storage") {

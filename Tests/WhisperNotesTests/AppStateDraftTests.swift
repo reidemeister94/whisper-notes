@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Testing
 @testable import WhisperNotesLib
 
@@ -62,6 +63,24 @@ final class AppStateDraftTests {
     }
 
     // MARK: - Draft of the selected note
+
+    /// Typing re-renders only the editor: every view observing AppState (sidebar, list of 5,000 rows) stays still.
+    @Test func typingNotifiesOnlyTheDraftObservers() {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        var stateChanges = 0
+        var draftChanges = 0
+        let observers = [
+            appState.objectWillChange.sink { stateChanges += 1 },
+            appState.draft.objectWillChange.sink { draftChanges += 1 },
+        ]
+
+        appState.draftTitle = "B"
+        appState.draftContent = "typed"
+
+        #expect(stateChanges == 0)
+        #expect(draftChanges == 2)
+        withExtendedLifetime(observers) {}
+    }
 
     @Test func editsWaitForTheAutosaveDelay() {
         appState.createTranscription(title: "A", content: "old", folderId: nil, duration: 0, audioFilename: nil)

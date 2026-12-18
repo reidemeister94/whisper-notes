@@ -14,7 +14,7 @@ public struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 400)
         } detail: {
             if let selected = state.selectedTranscription {
-                TranscriptionDetailView(transcription: selected)
+                TranscriptionDetailView(transcription: selected, draft: state.draft)
             } else {
                 EmptyDetailView()
             }
@@ -22,7 +22,7 @@ public struct ContentView: View {
         .sheet(isPresented: $state.showRecording, onDismiss: {
             state.reload()
         }, content: {
-            RecordingView(audioDirectory: state.db.audioDirectory)
+            RecordingView(capture: state.quickCapture)
         })
         .sheet(isPresented: Binding(
             get: { state.transcriptionRequestNoteId != nil },
