@@ -62,6 +62,7 @@ final class TranscriptionEngine {
     private var queueTail: Task<Void, Never>?
     private var queuedCount = 0
     private var idleTask: Task<Void, Never>?
+    private var isShutDown = false
     private var isDownloading = false {
         didSet { if isDownloading != oldValue { onDownloadingChange?(isDownloading) } }
     }
@@ -107,7 +108,9 @@ final class TranscriptionEngine {
         return reply.text ?? ""
     }
 
+    /// At quit: fails the request in flight and every queued one; no worker starts again.
     func shutdown() {
+        isShutDown = true
         idleTask?.cancel()
         stopWorker()
         complete(.failure(TranscriptionEngineError.workerExited(SIGTERM)))
@@ -158,6 +161,7 @@ final class TranscriptionEngine {
 
     private func runningWorker() throws -> WorkerProcess {
         if let worker { return worker }
+        guard !isShutDown else { throw TranscriptionEngineError.workerExited(SIGTERM) }
         generation += 1
         let current = generation
         do {
