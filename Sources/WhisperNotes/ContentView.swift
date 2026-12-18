@@ -22,7 +22,7 @@ public struct ContentView: View {
         .sheet(isPresented: $state.showRecording, onDismiss: {
             state.reload()
         }, content: {
-            RecordingView(audioDirectory: state.db.audioDirectory)
+            RecordingView(capture: state.quickCapture)
         })
         .sheet(isPresented: Binding(
             get: { state.transcriptionRequestNoteId != nil },

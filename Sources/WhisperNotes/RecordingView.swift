@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RecordingView: View {
     @EnvironmentObject var state: AppState
-    @StateObject private var recorder: AudioRecorder
+    @ObservedObject private var capture: LiveQuickCapture
     @State private var title = ""
     @State private var selectedFolderId: UUID?
     @State private var isCreatingFolder = false
@@ -14,9 +14,13 @@ struct RecordingView: View {
     private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
     private let defaultLanguageSentinel = ""
 
-    /// Takes are recorded straight into the app's audio folder, so the note owns the file with no copy.
-    init(audioDirectory: URL) {
-        _recorder = StateObject(wrappedValue: AudioRecorder(directory: audioDirectory))
+    /// The sheet shows the app's one recorder, so it and the global shortcut never record at once.
+    init(capture: LiveQuickCapture) {
+        self.capture = capture
+    }
+
+    private var recorder: AudioRecorder {
+        capture.recorder
     }
 
     private var defaultLanguageName: String {
@@ -162,6 +166,10 @@ struct RecordingView: View {
                 commitPendingFolderCreation()
                 transcribe(recording)
             }
+        }
+        // The global shortcut, pressed while the sheet is open, works like the record button.
+        .onChange(of: capture.sheetToggleRequests) {
+            toggleRecording()
         }
         .onAppear {
             state.recordingSheetOpened()
