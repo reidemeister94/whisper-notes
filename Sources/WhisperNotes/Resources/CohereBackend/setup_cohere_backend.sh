@@ -24,6 +24,8 @@ mkdir -p "$APP_SUPPORT"
 uv venv --allow-existing --python 3.12 "$VENV_DIR"
 # sync, not install: the venv then matches requirements.txt exactly, also after an upgrade.
 uv pip sync --python "$PYTHON" "$BACKEND_DIR/requirements.txt"
+# The app compares this stamp with its bundled requirements.txt to tell a current venv from a stale one.
+shasum -a 256 "$BACKEND_DIR/requirements.txt" | cut -d ' ' -f 1 >"$VENV_DIR/requirements.sha256"
 
 if [[ $LOAD_MODEL == 1 ]]; then
   echo "Loading Cohere Transcribe 2. The first run downloads about 4 GB."
