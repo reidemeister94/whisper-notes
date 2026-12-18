@@ -48,15 +48,17 @@ public final class Database {
         }
         sqlite3_exec(db, "PRAGMA journal_mode=WAL", nil, nil, nil)
         sqlite3_exec(db, "PRAGMA foreign_keys=ON", nil, nil, nil)
-        createTables()
+        migrate()
     }
 
     deinit { sqlite3_close(db) }
 
     // MARK: - Schema
 
-    private func createTables() {
-        let sql = """
+    /// Entry `n` upgrades the schema from version `n` to `n + 1`. Append new entries; never edit a shipped one.
+    /// Version 1 uses `IF NOT EXISTS` because databases created before versioning already hold these tables.
+    static let migrations = [
+        """
         CREATE TABLE IF NOT EXISTS folders (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -87,11 +89,53 @@ public final class Database {
         CREATE INDEX IF NOT EXISTS idx_transcriptions_folder ON transcriptions(folder_id);
         CREATE INDEX IF NOT EXISTS idx_transcriptions_favorite ON transcriptions(is_favorite);
         CREATE INDEX IF NOT EXISTS idx_transcriptions_created ON transcriptions(created_at);
-        """
-        sqlite3_exec(db, sql, nil, nil, nil)
+        """,
+    ]
+
+    var schemaVersion: Int {
+        guard let stmt = prepare("PRAGMA user_version") else { return 0 }
+        defer { sqlite3_finalize(stmt) }
+        return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : 0
+    }
+
+    private func migrate() {
+        for (version, sql) in Self.migrations.enumerated().dropFirst(schemaVersion) {
+            do {
+                try transaction {
+                    try execute(sql)
+                    try execute("PRAGMA user_version = \(version + 1)")
+                }
+            } catch {
+                fatalError("Cannot migrate database at \(path) to version \(version + 1): \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: - Helpers
+
+    private func execute(_ sql: String) throws {
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw DatabaseError(db) }
+    }
+
+    /// Runs one write statement; `bindings` sets its parameters.
+    private func run(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) throws {
+        guard let stmt = prepare(sql) else { throw DatabaseError(db) }
+        defer { sqlite3_finalize(stmt) }
+        bindings(stmt)
+        guard sqlite3_step(stmt) == SQLITE_DONE else { throw DatabaseError(db) }
+    }
+
+    /// Runs `body` atomically: any thrown error rolls back every statement it ran.
+    private func transaction(_ body: () throws -> Void) throws {
+        try execute("BEGIN IMMEDIATE")
+        do {
+            try body()
+            try execute("COMMIT")
+        } catch {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            throw error
+        }
+    }
 
     private func prepare(_ sql: String) -> OpaquePointer? {
         var stmt: OpaquePointer?
@@ -124,18 +168,16 @@ public final class Database {
         return String(cString: cStr)
     }
 
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    /// Same text as `ISO8601DateFormatter` with fractional seconds, but parses about 100 times faster;
+    /// that parser took nearly all of a 5,000-note fetch (see `make bench`).
+    private static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private func dateStr(_ date: Date) -> String {
-        Self.iso.string(from: date)
+        Self.iso.format(date)
     }
 
     private func parseDate(_ s: String?) -> Date {
-        s.flatMap { Self.iso.date(from: $0) } ?? Date()
+        s.flatMap { try? Self.iso.parse($0) } ?? Date()
     }
 
     // MARK: - Folders
@@ -161,33 +203,30 @@ public final class Database {
         return result
     }
 
-    func insertFolder(_ folder: Folder) {
+    func insertFolder(_ folder: Folder) throws {
         let sql = "INSERT INTO folders (id, name, sort_order, created_at) VALUES (?, ?, ?, ?)"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: folder.id.uuidString)
-        bind(stmt, index: 2, value: folder.name)
-        bindInt(stmt, index: 3, value: folder.sortOrder)
-        bind(stmt, index: 4, value: dateStr(folder.createdAt))
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: folder.id.uuidString)
+            bind(stmt, index: 2, value: folder.name)
+            bindInt(stmt, index: 3, value: folder.sortOrder)
+            bind(stmt, index: 4, value: dateStr(folder.createdAt))
+        }
     }
 
-    func updateFolder(_ folder: Folder) {
+    func updateFolder(_ folder: Folder) throws {
         let sql = "UPDATE folders SET name = ?, sort_order = ? WHERE id = ?"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: folder.name)
-        bindInt(stmt, index: 2, value: folder.sortOrder)
-        bind(stmt, index: 3, value: folder.id.uuidString)
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: folder.name)
+            bindInt(stmt, index: 2, value: folder.sortOrder)
+            bind(stmt, index: 3, value: folder.id.uuidString)
+        }
     }
 
-    func deleteFolder(_ id: UUID) {
+    func deleteFolder(_ id: UUID) throws {
         let sql = "DELETE FROM folders WHERE id = ?"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: id.uuidString)
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: id.uuidString)
+        }
     }
 
     // MARK: - Tags
@@ -207,32 +246,29 @@ public final class Database {
         return result
     }
 
-    func insertTag(_ tag: Tag) {
+    func insertTag(_ tag: Tag) throws {
         let sql = "INSERT OR IGNORE INTO tags (id, name, color) VALUES (?, ?, ?)"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: tag.id.uuidString)
-        bind(stmt, index: 2, value: tag.name)
-        bind(stmt, index: 3, value: tag.color)
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: tag.id.uuidString)
+            bind(stmt, index: 2, value: tag.name)
+            bind(stmt, index: 3, value: tag.color)
+        }
     }
 
-    func updateTag(_ tag: Tag) {
+    func updateTag(_ tag: Tag) throws {
         let sql = "UPDATE tags SET name = ?, color = ? WHERE id = ?"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: tag.name)
-        bind(stmt, index: 2, value: tag.color)
-        bind(stmt, index: 3, value: tag.id.uuidString)
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: tag.name)
+            bind(stmt, index: 2, value: tag.color)
+            bind(stmt, index: 3, value: tag.id.uuidString)
+        }
     }
 
-    func deleteTag(_ id: UUID) {
+    func deleteTag(_ id: UUID) throws {
         let sql = "DELETE FROM tags WHERE id = ?"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: id.uuidString)
-        sqlite3_step(stmt)
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: id.uuidString)
+        }
     }
 
     // MARK: - Transcriptions
@@ -287,72 +323,109 @@ public final class Database {
         return result
     }
 
-    func insertTranscription(_ t: Transcription) {
-        let sql = """
-        INSERT INTO transcriptions (id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: t.id.uuidString)
-        bind(stmt, index: 2, value: t.title)
-        bind(stmt, index: 3, value: t.content)
-        bind(stmt, index: 4, value: t.folderId?.uuidString)
-        bindInt(stmt, index: 5, value: t.isFavorite ? 1 : 0)
-        bindDouble(stmt, index: 6, value: t.duration)
-        bind(stmt, index: 7, value: t.audioFilename)
-        bind(stmt, index: 8, value: dateStr(t.createdAt))
-        bind(stmt, index: 9, value: dateStr(t.updatedAt))
-        sqlite3_step(stmt)
-        syncTags(transcriptionId: t.id, tags: t.tags)
+    func insertTranscription(_ t: Transcription) throws {
+        try transaction {
+            let sql = """
+            INSERT INTO transcriptions (id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """
+            try run(sql) { stmt in
+                bind(stmt, index: 1, value: t.id.uuidString)
+                bind(stmt, index: 2, value: t.title)
+                bind(stmt, index: 3, value: t.content)
+                bind(stmt, index: 4, value: t.folderId?.uuidString)
+                bindInt(stmt, index: 5, value: t.isFavorite ? 1 : 0)
+                bindDouble(stmt, index: 6, value: t.duration)
+                bind(stmt, index: 7, value: t.audioFilename)
+                bind(stmt, index: 8, value: dateStr(t.createdAt))
+                bind(stmt, index: 9, value: dateStr(t.updatedAt))
+            }
+            try syncTags(transcriptionId: t.id, tags: t.tags)
+        }
     }
 
-    func updateTranscription(_ t: Transcription) {
-        let sql = """
-        UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?
-        WHERE id=?
-        """
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: t.title)
-        bind(stmt, index: 2, value: t.content)
-        bind(stmt, index: 3, value: t.folderId?.uuidString)
-        bindInt(stmt, index: 4, value: t.isFavorite ? 1 : 0)
-        bindDouble(stmt, index: 5, value: t.duration)
-        bind(stmt, index: 6, value: t.audioFilename)
-        bind(stmt, index: 7, value: dateStr(t.updatedAt))
-        bind(stmt, index: 8, value: t.id.uuidString)
-        sqlite3_step(stmt)
-        syncTags(transcriptionId: t.id, tags: t.tags)
+    func updateTranscription(_ t: Transcription) throws {
+        try transaction {
+            let sql = """
+            UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?
+            WHERE id=?
+            """
+            try run(sql) { stmt in
+                bind(stmt, index: 1, value: t.title)
+                bind(stmt, index: 2, value: t.content)
+                bind(stmt, index: 3, value: t.folderId?.uuidString)
+                bindInt(stmt, index: 4, value: t.isFavorite ? 1 : 0)
+                bindDouble(stmt, index: 5, value: t.duration)
+                bind(stmt, index: 6, value: t.audioFilename)
+                bind(stmt, index: 7, value: dateStr(t.updatedAt))
+                bind(stmt, index: 8, value: t.id.uuidString)
+            }
+            try syncTags(transcriptionId: t.id, tags: t.tags)
+        }
     }
 
-    func deleteTranscription(_ id: UUID) {
-        let sql = "DELETE FROM transcriptions WHERE id = ?"
-        guard let stmt = prepare(sql) else { return }
-        defer { sqlite3_finalize(stmt) }
-        bind(stmt, index: 1, value: id.uuidString)
-        sqlite3_step(stmt)
+    /// Deletes the note, then its recording. A recording that cannot be removed stays as an orphan
+    /// (see `orphanedAudioFiles`) instead of failing a delete that already happened.
+    func deleteTranscription(_ id: UUID) throws {
+        let audio = strings("SELECT audio_filename FROM transcriptions WHERE id = ?") { stmt in
+            bind(stmt, index: 1, value: id.uuidString)
+        }
+        try run("DELETE FROM transcriptions WHERE id = ?") { stmt in
+            bind(stmt, index: 1, value: id.uuidString)
+        }
+        for name in audio {
+            try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(name))
+        }
     }
 
-    private func syncTags(transcriptionId: UUID, tags: [Tag]) {
-        sqlite3_exec(db, "BEGIN", nil, nil, nil)
+    // MARK: - Audio files
 
-        let del = "DELETE FROM transcription_tags WHERE transcription_id = ?"
-        if let stmt = prepare(del) {
+    /// Recordings live next to the database, so a test database gets its own audio folder.
+    var audioDirectory: URL {
+        URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("Audio", isDirectory: true)
+    }
+
+    /// Recordings that no note references, such as one left by a quit during transcription. They are kept for recovery.
+    func orphanedAudioFiles() -> [String] {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: audioDirectory.path) else { return [] }
+        let referenced = Set(strings("SELECT audio_filename FROM transcriptions WHERE audio_filename IS NOT NULL"))
+        return files.filter { !$0.hasPrefix(".") && !referenced.contains($0) }.sorted()
+    }
+
+    private func strings(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) -> [String] {
+        guard let stmt = prepare(sql) else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        bindings(stmt)
+        var result: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let value = column(stmt, index: 0) { result.append(value) }
+        }
+        return result
+    }
+
+    /// Must run inside the caller's transaction, so the row and its tags are saved together or not at all.
+    private func syncTags(transcriptionId: UUID, tags: [Tag]) throws {
+        try run("DELETE FROM transcription_tags WHERE transcription_id = ?") { stmt in
             bind(stmt, index: 1, value: transcriptionId.uuidString)
-            sqlite3_step(stmt)
-            sqlite3_finalize(stmt)
         }
         for tag in tags {
-            let ins = "INSERT OR IGNORE INTO transcription_tags (transcription_id, tag_id) VALUES (?, ?)"
-            if let stmt = prepare(ins) {
+            try run("INSERT OR IGNORE INTO transcription_tags (transcription_id, tag_id) VALUES (?, ?)") { stmt in
                 bind(stmt, index: 1, value: transcriptionId.uuidString)
                 bind(stmt, index: 2, value: tag.id.uuidString)
-                sqlite3_step(stmt)
-                sqlite3_finalize(stmt)
             }
         }
+    }
+}
 
-        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+/// A failed SQLite call, carrying SQLite's own message so the user sees why a change was not saved.
+struct DatabaseError: LocalizedError {
+    let message: String
+
+    init(_ db: OpaquePointer?) {
+        message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown SQLite error"
+    }
+
+    var errorDescription: String? {
+        message
     }
 }

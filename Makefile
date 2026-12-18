@@ -1,4 +1,4 @@
-.PHONY: clean setup-dev-env install-tools build build-release test lint lint-fix format app-bundle \
+.PHONY: clean setup-dev-env install-tools build build-release test bench lint lint-fix format app-bundle \
        fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
@@ -21,6 +21,7 @@ help:
 	@echo "  build          Debug build"
 	@echo "  build-release  Release build"
 	@echo "  test           Run all tests"
+	@echo "  bench          Run the opt-in benchmarks (release build)"
 	@echo "  lint           Run SwiftLint"
 	@echo "  lint-fix       Run SwiftLint with auto-fix"
 	@echo "  format         Run SwiftFormat (auto-fix)"
@@ -55,6 +56,10 @@ build-release:
 
 test:
 	$(DEV_ENV) swift test
+
+# Release build for realistic timings; -enable-testing keeps @testable import working.
+bench:
+	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --filter Benchmarks
 
 # ─── Lint & Format ───────────────────────────────────────────────────
 
