@@ -9,8 +9,16 @@ public final class AppState: ObservableObject {
     @Published public var folders: [Folder] = []
     @Published public var tags: [Tag] = []
 
-    // Navigation
-    @Published public var sidebarSelection: SidebarSelection? = .all
+    /// Navigation
+    @Published public var sidebarSelection: SidebarSelection? = .all {
+        didSet {
+            // A note the new list hides must not stay the target of Delete and Favorite.
+            if let note = selectedTranscription, !matchesSidebar(note) {
+                selectedTranscriptionId = nil
+            }
+        }
+    }
+
     @Published public var selectedTranscriptionId: UUID? {
         didSet {
             guard oldValue != selectedTranscriptionId else { return }
@@ -183,25 +191,7 @@ public final class AppState: ObservableObject {
     // MARK: - Filtered transcriptions
 
     var filteredTranscriptions: [Transcription] {
-        var list = transcriptions
-
-        switch sidebarSelection {
-        case .all, nil:
-            break
-        case .favorites:
-            list = list.filter(\.isFavorite)
-        case .recent:
-            let cutoff = Date().addingTimeInterval(-7 * 86400)
-            list = list.filter { $0.createdAt >= cutoff }
-        case let .folder(id):
-            if id == SidebarSelection.uncategorizedFolderID {
-                list = list.filter { $0.folderId == nil }
-            } else {
-                list = list.filter { $0.folderId == id }
-            }
-        case let .tag(id):
-            list = list.filter { t in t.tags.contains { $0.id == id } }
-        }
+        var list = transcriptions.filter(matchesSidebar)
 
         if !searchText.isEmpty {
             // Ignores case and accents ("perche" finds "perché") without copying each note.
@@ -211,6 +201,21 @@ public final class AppState: ObservableObject {
         }
 
         return list
+    }
+
+    private func matchesSidebar(_ t: Transcription) -> Bool {
+        switch sidebarSelection {
+        case .all, nil:
+            true
+        case .favorites:
+            t.isFavorite
+        case .recent:
+            t.createdAt >= Date().addingTimeInterval(-7 * 86400)
+        case let .folder(id):
+            t.folderId == (id == SidebarSelection.uncategorizedFolderID ? nil : id)
+        case let .tag(id):
+            t.tags.contains { $0.id == id }
+        }
     }
 
     // MARK: - Transcription CRUD

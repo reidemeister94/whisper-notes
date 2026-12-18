@@ -37,6 +37,21 @@ final class AppStateDraftTests {
         #expect(appState.selectedTranscriptionId == b.id)
     }
 
+    @Test func sidebarChangeHidingTheSelectedNoteDeselectsIt() throws {
+        let folder = appState.createFolder(name: "F")
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        let a = try #require(appState.selectedTranscriptionId)
+
+        appState.sidebarSelection = .folder(SidebarSelection.uncategorizedFolderID)
+        #expect(appState.selectedTranscriptionId == a)
+
+        appState.sidebarSelection = .folder(folder.id)
+        #expect(appState.selectedTranscriptionId == nil)
+        appState.deleteSelectedItem()
+        #expect(appState.transcriptionToDelete == nil)
+        #expect(appState.folderToDelete?.id == folder.id)
+    }
+
     @Test func selectedNoteReflectsDeletedTag() {
         let tag = appState.createTag(name: "T", color: "#FF453A")
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
