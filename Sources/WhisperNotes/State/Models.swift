@@ -75,12 +75,6 @@ extension Transcription {
     }
 }
 
-extension Transcription: Transferable {
-    public static var transferRepresentation: some TransferRepresentation {
-        ProxyRepresentation(exporting: \.id.uuidString)
-    }
-}
-
 public enum SidebarSelection: Hashable {
     case all
     case favorites

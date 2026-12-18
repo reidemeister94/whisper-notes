@@ -9,45 +9,50 @@ TextField `.onSubmit` fires only on Enter, NOT on focus loss. Commit pending sta
 
 Sidebar `Section` must use an `isExpanded:` binding — required for reliable rendering when data changes dynamically (e.g. first folder creation transitions empty → non-empty).
 
-Keyboard shortcuts (defined as `CommandGroup` in `WhisperNotesApp.swift`):
+Keyboard shortcuts (defined in `AppCommands.swift`):
 | Shortcut | Action |
 |----------|--------|
-| Cmd+N | New Recording (the default New Window command is removed) |
+| Cmd+N | New Recording: starts a take and shows the sheet, reopening the main window if it is closed (the default New Window command is removed) |
 | Cmd+Shift+N | New Folder |
-| Cmd+S | Save transcription edits |
-| Cmd+Delete | Delete selected item (with confirmation) |
-| Cmd+F | Focus search field |
-| Cmd+D | Toggle favorite on selected transcription |
+| Cmd+S | Save the note's edits now (File > Save) |
+| Cmd+A | Select every note in the list; in a text field it selects text, because the field answers first |
+| Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count |
+| Cmd+F | Focus the toolbar search field (macOS 15+; on 14 it does nothing) |
+| Cmd+D | Favorite the selected notes; unfavorite only when all are favorites |
 | Cmd+Shift+I | Import Audio |
 | Control+Shift+Space (global, set in Settings) | Start or stop a quick capture |
 
 Actions that modify `@FocusState` from menu commands use a counter-trigger (`searchFocusTrigger += 1`), never a boolean — avoids `@FocusState` race conditions.
 
+Selection: the notes list is `List(selection: $state.selectedNoteIds)`, so Shift-click, Cmd-click and Cmd+A come from the system table; `onCommand(selectAll)` is the fallback. The context menu acts on the clicked selection (`contextMenu(forSelectionType:)`), and the detail pane shows `MultipleSelectionView` with the batch actions when more than one note is selected. Note actions (`NoteActions`) take a set of ids, so one menu serves one note and many.
+
+Liquid Glass (`GlassStyle.swift`): the only place that calls glass APIs, each behind `if #available(macOS 26, *)` with a material fallback on 14 and 15. Glass goes only on controls that float over content (the Record button, the player bar), never on content and never glass on glass. Only the Record button is tinted (red). `withoutGlass()` forces the fallback; the screenshot suite uses it, because glass draws nothing off screen. Do not use APIs that exist only in the macOS 27 SDK while the build uses the 26.5 SDK.
+
 Drag-and-drop:
-- `Transcription` conforms to `Transferable` via `ProxyRepresentation(exporting: \.id.uuidString)`.
-- Transcription rows use `.draggable(transcription)`; folder rows and "Uncategorized" use `.dropDestination(for: String.self)`.
+- Rows use `.draggable(state.dragPayload(for:))`: the dragged note's id, or every selected id joined by newlines when the dragged note is selected. Folder rows and "Uncategorized" use `.dropDestination(for: String.self)`.
 - Drop handling is centralized in `AppState.handleDrop(uuidStrings:targetFolderId:)`.
 - The notes list also accepts audio and movie files dropped from Finder (file URLs); they are imported, never confused with the note payload.
 - The "Uncategorized" sentinel is `SidebarSelection.uncategorizedFolderID` — use this constant, never the raw UUID string.
 
 Recording UI:
-- The main record control uses a stable `ZStack` with tap handling on the whole control; keep the large hit target when changing styling.
-- The record control calls `QuickCapture.toggle()`, like the shortcut and the menu bar. The sheet only supplies `TakeOptions` and shows the shared state; it never starts, stops or saves a take itself.
+- The Record button floats at the foot of the notes list, large and red; while any take runs, from any entry point, it reads Stop with the elapsed time.
+- Record and Cmd+N start the take and show the sheet (`startNewRecording`); Stop calls `QuickCapture.toggle()`, like the shortcut and the menu bar. The sheet only supplies `TakeOptions`, shows the shared state and offers Stop and Save or Cancel; Cancel discards the take, after a confirmation from 30 s on.
+- `RecordingPanel` draws the sheet from plain values (`TakeDisplay`), so the screenshot suite can show it mid-take without a microphone.
 - A take is saved with the sheet's title, folder and language when a sheet is on screen at save time, whoever started or stopped it; a new-folder name still being typed is created then. With no sheet it gets a dated title, no folder and the default language.
 - Everything after stop goes through `QuickCapture`'s one save, for Stop from any entry point and for an interrupted recording. The sheet closes at once; the note shows the transcription state.
 - The sheet cannot be dismissed while recording; if it disappears anyway, `QuickCapture` stops and saves.
 - While the microphone prompt is open the record control is dimmed, says so, and presses do nothing.
 - The live preview text under the controls is a draft in secondary style; it must never delay Stop.
-- When the backend is not ready the sheet says so with "Open Settings" and still records.
+- When the speech model is not ready the sheet says so with "Open Settings" and still records.
 
-Transcription state UI: the list row and the detail view show a spinner, "Downloading the transcription model", or the error with Retry. The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
+Transcription state UI: the list row and the detail view show a spinner, "Downloading the speech model", or the error with Retry (Open Settings when the speech model is not ready). The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
 
 Settings UI:
 - Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `MarkdownSync` creates its folder and a typed path would create one per keystroke; a new folder receives every note.
-- The backend section shows one status line, "Run Setup" with live output, and the copyable command as fallback.
+- The Speech Model section speaks plain words and says "speech model", never backend, venv or setup: one status line with one action per state (Download, Update, Try Again), the install phase taken from the real output, a failure cause with its single next step (the uv command with Copy only when uv is missing), then the model facts from `SpeechModel`. Reinstall, the logs and the Terminal command sit under Troubleshooting, collapsed unless the install failed.
 - Vocabulary rows save on Enter, on focus change and when the row disappears; an invalid edit returns to the saved value with the reason below the row.
 
-Player: `AudioPlayerBar` sits next to the editor and handles Space only when the bar has focus, so a typed space stays a space.
+Player: `AudioPlayerBar` floats on glass at the foot of the note and handles Space only when the bar has focus, so a typed space stays a space.
 
 Menu bar: `MenuBarExtra` shows the capture state and problems (denied microphone, recorder error, backend not ready) with a warning icon; the app keeps its Dock icon and stays alive when the window closes. The main `WindowGroup` has the id `"main"` so "Open WhisperNotes" reopens it.
 
