@@ -25,6 +25,6 @@ Transcription:
 
 Audio: `AudioRecorder` taps the input node in the hardware format; `RecordingWriter` owns the converter and the WAV behind one lock and computes the level. Duration is the frames written. On `AVAudioEngineConfigurationChange` the recorder rebuilds the tap and continues in the same file. Each recording is `<UUID>.wav`, written straight into the audio folder. `AudioImporter` converts any readable audio or movie file to the same format on its own thread (never on the Swift concurrency pool: `copyNextSampleBuffer` blocks).
 
-Tests: Swift Testing. One instance and one temp folder per test (`TemporaryDirectory`), no shared state, no real `UserDefaults` (inject a suite or pass none). Swift Testing exports its own `Tag`: the test module aliases `Tag` to the app's type. The engine integration test runs only when `WHISPER_NOTES_COHERE_PYTHON` is set. Benchmarks run only through `make bench`.
+Tests: Swift Testing. One instance and one temp folder per test (`TemporaryDirectory`), no shared state, no real `UserDefaults` (inject `temp.defaults()`, stored in the temp folder, or pass none). Swift Testing exports its own `Tag`: the test module aliases `Tag` to the app's type. The engine integration test runs only when `WHISPER_NOTES_COHERE_PYTHON` is set. Benchmarks run only through `make bench`.
 
 Targets: `WhisperNotesLib` (library and backend resources), `WhisperNotes` (thin `@main`), `WhisperNotesTests`.

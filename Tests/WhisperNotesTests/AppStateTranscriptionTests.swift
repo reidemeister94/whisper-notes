@@ -243,9 +243,7 @@ final class AppStateBackendTests {
     }
 
     @Test func transcriptStyleDefaultsToCleanAndPersists() throws {
-        let suite = "whisper-notes-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try temp.defaults()
         let state = AppState(
             db: Database(path: temp.path("notes.db")),
             mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("Notes")),
