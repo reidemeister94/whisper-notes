@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 import Testing
 @testable import WhisperNotesLib
 
@@ -23,9 +22,9 @@ final class DatabaseTests {
 
     // MARK: - Folder CRUD
 
-    @Test func insertAndFetchFolder() {
+    @Test func insertAndFetchFolder() throws {
         let folder = Folder(id: UUID(), name: "Test Folder", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
+        try db.insertFolder(folder)
         let fetched = db.fetchFolders()
         #expect(fetched.count == 1)
         #expect(fetched[0].id == folder.id)
@@ -33,47 +32,47 @@ final class DatabaseTests {
         #expect(fetched[0].sortOrder == 0)
     }
 
-    @Test func fetchFoldersSortedByOrder() {
+    @Test func fetchFoldersSortedByOrder() throws {
         let f1 = Folder(id: UUID(), name: "B Folder", sortOrder: 1, createdAt: Date())
         let f2 = Folder(id: UUID(), name: "A Folder", sortOrder: 0, createdAt: Date())
-        db.insertFolder(f1)
-        db.insertFolder(f2)
+        try db.insertFolder(f1)
+        try db.insertFolder(f2)
         let fetched = db.fetchFolders()
         #expect(fetched[0].name == "A Folder")
         #expect(fetched[1].name == "B Folder")
     }
 
-    @Test func updateFolder() {
+    @Test func updateFolder() throws {
         var folder = Folder(id: UUID(), name: "Original", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
+        try db.insertFolder(folder)
         folder.name = "Updated"
-        db.updateFolder(folder)
+        try db.updateFolder(folder)
         let fetched = db.fetchFolders()
         #expect(fetched[0].name == "Updated")
     }
 
-    @Test func deleteFolder() {
+    @Test func deleteFolder() throws {
         let folder = Folder(id: UUID(), name: "ToDelete", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
-        db.deleteFolder(folder.id)
+        try db.insertFolder(folder)
+        try db.deleteFolder(folder.id)
         #expect(db.fetchFolders().isEmpty)
     }
 
-    @Test func deleteFolderSetsFolderIdToNull() {
+    @Test func deleteFolderSetsFolderIdToNull() throws {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
+        try db.insertFolder(folder)
         let t = makeTranscription(folderId: folder.id)
-        db.insertTranscription(t)
-        db.deleteFolder(folder.id)
+        try db.insertTranscription(t)
+        try db.deleteFolder(folder.id)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].folderId == nil)
     }
 
-    @Test func folderTranscriptionCount() {
+    @Test func folderTranscriptionCount() throws {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
+        try db.insertFolder(folder)
         for i in 0 ..< 3 {
-            db.insertTranscription(makeTranscription(title: "T\(i)", folderId: folder.id))
+            try db.insertTranscription(makeTranscription(title: "T\(i)", folderId: folder.id))
         }
         let fetched = db.fetchFolders()
         #expect(fetched[0].transcriptionCount == 3)
@@ -81,61 +80,61 @@ final class DatabaseTests {
 
     // MARK: - Tag CRUD
 
-    @Test func insertAndFetchTag() {
+    @Test func insertAndFetchTag() throws {
         let tag = Tag(id: UUID(), name: "Important", color: "#FF453A")
-        db.insertTag(tag)
+        try db.insertTag(tag)
         let fetched = db.fetchTags()
         #expect(fetched.count == 1)
         #expect(fetched[0].name == "Important")
         #expect(fetched[0].color == "#FF453A")
     }
 
-    @Test func tagUniqueName() {
+    @Test func tagUniqueName() throws {
         let tag1 = Tag(id: UUID(), name: "Dup", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "Dup", color: "#0A84FF")
-        db.insertTag(tag1)
-        db.insertTag(tag2) // INSERT OR IGNORE
+        try db.insertTag(tag1)
+        try db.insertTag(tag2) // INSERT OR IGNORE
         let fetched = db.fetchTags()
         #expect(fetched.count == 1)
         #expect(fetched[0].color == "#FF453A")
     }
 
-    @Test func updateTag() {
+    @Test func updateTag() throws {
         var tag = Tag(id: UUID(), name: "Old", color: "#FF453A")
-        db.insertTag(tag)
+        try db.insertTag(tag)
         tag.name = "New"
         tag.color = "#0A84FF"
-        db.updateTag(tag)
+        try db.updateTag(tag)
         let fetched = db.fetchTags()
         #expect(fetched[0].name == "New")
         #expect(fetched[0].color == "#0A84FF")
     }
 
-    @Test func deleteTag() {
+    @Test func deleteTag() throws {
         let tag = Tag(id: UUID(), name: "ToDelete", color: "#FF453A")
-        db.insertTag(tag)
-        db.deleteTag(tag.id)
+        try db.insertTag(tag)
+        try db.deleteTag(tag.id)
         #expect(db.fetchTags().isEmpty)
     }
 
-    @Test func deleteTagCascadesFromTranscriptions() {
+    @Test func deleteTagCascadesFromTranscriptions() throws {
         let tag = Tag(id: UUID(), name: "T", color: "#FF453A")
-        db.insertTag(tag)
+        try db.insertTag(tag)
         let t = makeTranscription(tags: [tag])
-        db.insertTranscription(t)
-        db.deleteTag(tag.id)
+        try db.insertTranscription(t)
+        try db.deleteTag(tag.id)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].tags.isEmpty)
     }
 
     // MARK: - Transcription CRUD
 
-    @Test func insertAndFetchTranscription() {
+    @Test func insertAndFetchTranscription() throws {
         let t = makeTranscription(
             title: "Test", content: "Hello world",
             isFavorite: true, duration: 42.5, audioFilename: "test.wav"
         )
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched.count == 1)
         #expect(fetched[0].title == "Test")
@@ -145,43 +144,43 @@ final class DatabaseTests {
         #expect(fetched[0].audioFilename == "test.wav")
     }
 
-    @Test func transcriptionOrderedByCreatedAtDesc() {
+    @Test func transcriptionOrderedByCreatedAtDesc() throws {
         let old = makeTranscription(title: "Old", createdAt: Date(timeIntervalSinceNow: -3600))
         let new = makeTranscription(title: "New", createdAt: Date())
-        db.insertTranscription(old)
-        db.insertTranscription(new)
+        try db.insertTranscription(old)
+        try db.insertTranscription(new)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].title == "New")
         #expect(fetched[1].title == "Old")
     }
 
-    @Test func updateTranscription() {
+    @Test func updateTranscription() throws {
         var t = makeTranscription(title: "Original", content: "A")
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         t.title = "Updated"
         t.content = "B"
         t.isFavorite = true
-        db.updateTranscription(t)
+        try db.updateTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].title == "Updated")
         #expect(fetched[0].content == "B")
         #expect(fetched[0].isFavorite)
     }
 
-    @Test func deleteTranscription() {
+    @Test func deleteTranscription() throws {
         let t = makeTranscription()
-        db.insertTranscription(t)
-        db.deleteTranscription(t.id)
+        try db.insertTranscription(t)
+        try db.deleteTranscription(t.id)
         #expect(db.fetchTranscriptions().isEmpty)
     }
 
-    @Test func transcriptionWithTags() {
+    @Test func transcriptionWithTags() throws {
         let tag1 = Tag(id: UUID(), name: "Tag1", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "Tag2", color: "#0A84FF")
-        db.insertTag(tag1)
-        db.insertTag(tag2)
+        try db.insertTag(tag1)
+        try db.insertTag(tag2)
         let t = makeTranscription(tags: [tag1, tag2])
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].tags.count == 2)
         let names = Set(fetched[0].tags.map(\.name))
@@ -189,59 +188,99 @@ final class DatabaseTests {
         #expect(names.contains("Tag2"))
     }
 
-    @Test func syncTagsReplacesExistingTags() {
+    @Test func syncTagsReplacesExistingTags() throws {
         let tag1 = Tag(id: UUID(), name: "T1", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "T2", color: "#0A84FF")
-        db.insertTag(tag1)
-        db.insertTag(tag2)
+        try db.insertTag(tag1)
+        try db.insertTag(tag2)
         var t = makeTranscription(tags: [tag1])
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         t.tags = [tag2]
-        db.updateTranscription(t)
+        try db.updateTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].tags.count == 1)
         #expect(fetched[0].tags[0].name == "T2")
     }
 
-    @Test func transcriptionWithFolder() {
+    @Test func transcriptionWithFolder() throws {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
-        db.insertFolder(folder)
+        try db.insertFolder(folder)
         let t = makeTranscription(folderId: folder.id)
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].folderId == folder.id)
     }
 
     // MARK: - Edge cases
 
-    @Test func insertTranscriptionWithNilFolder() {
+    @Test func insertTranscriptionWithNilFolder() throws {
         let t = makeTranscription(folderId: nil)
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched.count == 1)
         #expect(fetched[0].folderId == nil)
     }
 
-    @Test func fetchTranscriptionsWithNoTags() {
+    @Test func fetchTranscriptionsWithNoTags() throws {
         let t = makeTranscription()
-        db.insertTranscription(t)
+        try db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
         #expect(fetched[0].tags.isEmpty)
     }
 
-    @Test func deleteNonExistentFolder() {
-        db.deleteFolder(UUID()) // Should not crash
+    @Test func deleteNonExistentFolder() throws {
+        try db.deleteFolder(UUID()) // Should not crash
         #expect(db.fetchFolders().isEmpty)
     }
 
-    @Test func deleteNonExistentTag() {
-        db.deleteTag(UUID()) // Should not crash
+    @Test func deleteNonExistentTag() throws {
+        try db.deleteTag(UUID()) // Should not crash
         #expect(db.fetchTags().isEmpty)
     }
 
-    @Test func deleteNonExistentTranscription() {
-        db.deleteTranscription(UUID()) // Should not crash
+    @Test func deleteNonExistentTranscription() throws {
+        try db.deleteTranscription(UUID()) // Should not crash
         #expect(db.fetchTranscriptions().isEmpty)
+    }
+
+    // MARK: - Write failures
+
+    @Test func insertIntoMissingFolderThrows() {
+        #expect(throws: DatabaseError.self) { try self.db.insertTranscription(self.makeTranscription(folderId: UUID())) }
+        #expect(db.fetchTranscriptions().isEmpty)
+    }
+
+    @Test func insertFailingOnATagLinkStoresNothing() {
+        let unknownTag = Tag(id: UUID(), name: "Never inserted", color: "#FF453A")
+        #expect(throws: DatabaseError.self) { try self.db.insertTranscription(self.makeTranscription(tags: [unknownTag])) }
+        #expect(db.fetchTranscriptions().isEmpty)
+    }
+
+    @Test func updateFailingOnATagLinkKeepsTheStoredNote() throws {
+        let tag = Tag(id: UUID(), name: "Kept", color: "#FF453A")
+        try db.insertTag(tag)
+        var t = makeTranscription(title: "Before", tags: [tag])
+        try db.insertTranscription(t)
+        t.title = "After"
+        t.tags = [Tag(id: UUID(), name: "Never inserted", color: "#FF453A")]
+        #expect(throws: DatabaseError.self) { try self.db.updateTranscription(t) }
+        let stored = db.fetchTranscriptions()
+        #expect(stored.map(\.title) == ["Before"])
+        #expect(stored[0].tags.map(\.name) == ["Kept"])
+    }
+
+    @Test func renamingATagToAnExistingNameThrows() throws {
+        try db.insertTag(Tag(id: UUID(), name: "Taken", color: "#FF453A"))
+        var tag = Tag(id: UUID(), name: "Free", color: "#FF453A")
+        try db.insertTag(tag)
+        tag.name = "Taken"
+        #expect(throws: DatabaseError.self) { try self.db.updateTag(tag) }
+    }
+
+    @Test func duplicateFolderIdThrows() throws {
+        let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
+        try db.insertFolder(folder)
+        #expect(throws: DatabaseError.self) { try self.db.insertFolder(folder) }
     }
 
     // MARK: - Schema versions
@@ -261,8 +300,8 @@ final class DatabaseTests {
         #expect(upgraded.fetchFolders().map(\.transcriptionCount) == [1])
     }
 
-    @Test func reopeningAMigratedDatabaseChangesNothing() {
-        db.insertFolder(Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date()))
+    @Test func reopeningAMigratedDatabaseChangesNothing() throws {
+        try db.insertFolder(Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date()))
         let reopened = Database(path: temp.path("test.db"))
         #expect(reopened.schemaVersion == Database.migrations.count)
         #expect(reopened.fetchFolders().count == 1)
@@ -270,10 +309,7 @@ final class DatabaseTests {
 
     /// The schema and a row as the app wrote them before `PRAGMA user_version` was used.
     private func makeLegacyDatabase(at path: String) throws {
-        var handle: OpaquePointer?
-        try #require(sqlite3_open(path, &handle) == SQLITE_OK)
-        defer { sqlite3_close(handle) }
-        let sql = """
+        try executeRawSQL(at: path, """
         PRAGMA journal_mode=WAL;
         CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER DEFAULT 0, created_at TEXT NOT NULL);
         CREATE TABLE tags (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT '#0A84FF');
@@ -295,8 +331,7 @@ final class DatabaseTests {
         INSERT INTO transcriptions VALUES ('A1B2C3D4-E5F6-4711-8899-AABBCCDDEEFF', 'Legacy note', 'Ciao',
             '6F1C2F9E-6A43-4C55-9B57-1D2B7C8E9F01', 1, 12.5, 'x.wav', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z');
         INSERT INTO transcription_tags VALUES ('A1B2C3D4-E5F6-4711-8899-AABBCCDDEEFF', '0B7A3C1D-2E4F-4A6B-8C9D-0E1F2A3B4C5D');
-        """
-        try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
+        """)
     }
 
     // MARK: - Helpers

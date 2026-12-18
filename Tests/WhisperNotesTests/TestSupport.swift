@@ -1,4 +1,6 @@
 import Foundation
+import SQLite3
+import Testing
 
 /// A unique folder under `$TMPDIR`, removed when released. Keeping each test database inside one
 /// also removes the `-wal`/`-shm` files SQLite leaves while the connection is still open.
@@ -17,4 +19,12 @@ final class TemporaryDirectory {
     func path(_ name: String) -> String {
         url.appendingPathComponent(name).path
     }
+}
+
+/// Runs SQL on its own connection, as another process would, to set up states the app cannot create.
+func executeRawSQL(at path: String, _ sql: String) throws {
+    var handle: OpaquePointer?
+    defer { sqlite3_close(handle) }
+    try #require(sqlite3_open(path, &handle) == SQLITE_OK)
+    try #require(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(handle)))")
 }

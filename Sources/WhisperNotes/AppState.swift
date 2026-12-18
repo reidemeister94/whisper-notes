@@ -128,7 +128,7 @@ public final class AppState: ObservableObject {
             isFavorite: false, duration: duration, audioFilename: audioFilename,
             createdAt: now, updatedAt: now, tags: []
         )
-        db.insertTranscription(t)
+        guard persist({ try db.insertTranscription(t) }) else { return }
         let folderName = folders.first { $0.id == folderId }?.name
         mdSync.write(t, folderName: folderName)
         reload()
@@ -145,7 +145,7 @@ public final class AppState: ObservableObject {
 
         var updated = t
         updated.updatedAt = Date()
-        db.updateTranscription(updated)
+        guard persist({ try db.updateTranscription(updated) }) else { return }
 
         let newFolderName = folders.first { $0.id == updated.folderId }?.name
         mdSync.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
@@ -156,8 +156,8 @@ public final class AppState: ObservableObject {
 
     func deleteTranscription(_ t: Transcription) {
         let folderName = folders.first { $0.id == t.folderId }?.name
+        guard persist({ try db.deleteTranscription(t.id) }) else { return }
         mdSync.delete(t, folderName: folderName)
-        db.deleteTranscription(t.id)
         if selectedTranscription?.id == t.id {
             selectedTranscription = nil
         }
@@ -178,7 +178,7 @@ public final class AppState: ObservableObject {
         let safeName = String(trimmed.prefix(200))
         let finalName = safeName.isEmpty ? "New Folder" : safeName
         let f = Folder(id: UUID(), name: finalName, sortOrder: folders.count, createdAt: Date())
-        db.insertFolder(f)
+        guard persist({ try db.insertFolder(f) }) else { return f }
         mdSync.createFolderDir(finalName)
         reload()
         return f
@@ -191,14 +191,14 @@ public final class AppState: ObservableObject {
         let oldName = folder.name
         var updated = folder
         updated.name = safeName
-        db.updateFolder(updated)
+        guard persist({ try db.updateFolder(updated) }) else { return }
         mdSync.renameFolderDir(from: oldName, to: safeName)
         reload()
     }
 
     func deleteFolder(_ folder: Folder) {
+        guard persist({ try db.deleteFolder(folder.id) }) else { return }
         mdSync.deleteFolderDir(folder.name)
-        db.deleteFolder(folder.id)
         if sidebarSelection == .folder(folder.id) {
             sidebarSelection = .all
         }
@@ -212,13 +212,13 @@ public final class AppState: ObservableObject {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let safeName = String(trimmed.prefix(50))
         let t = Tag(id: UUID(), name: safeName.isEmpty ? "Untitled Tag" : safeName, color: color)
-        db.insertTag(t)
+        guard persist({ try db.insertTag(t) }) else { return t }
         reload()
         return t
     }
 
     func deleteTag(_ tag: Tag) {
-        db.deleteTag(tag.id)
+        guard persist({ try db.deleteTag(tag.id) }) else { return }
         if sidebarSelection == .tag(tag.id) {
             sidebarSelection = .all
         }
@@ -298,6 +298,17 @@ public final class AppState: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    /// Runs a database write and shows its failure in the error alert; returns whether it was saved.
+    private func persist(_ write: () throws -> Void) -> Bool {
+        do {
+            try write()
+            return true
+        } catch {
+            errorMessage = "Could not save the change: \(error.localizedDescription)"
+            return false
+        }
+    }
 
     func folderName(for id: UUID?) -> String? {
         guard let id else { return nil }
