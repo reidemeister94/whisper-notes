@@ -158,6 +158,14 @@ struct TranscriptionRow: View {
                 }
             }
 
+            let preview = transcription.preview
+            if !preview.isEmpty {
+                Text(preview)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
             // Tags row
             if !transcription.tags.isEmpty {
                 HStack(spacing: 5) {
@@ -185,6 +193,13 @@ struct TranscriptionRow: View {
                         .lineLimit(1)
                 }
                 Spacer()
+                if transcription.duration > 0 {
+                    Text(AudioPlayback.timeLabel(transcription.duration))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
+                        .accessibilityLabel("Duration \(AudioPlayback.timeLabel(transcription.duration))")
+                }
                 Text(relativeDate)
                     .font(.caption)
                     .foregroundStyle(.tertiary)

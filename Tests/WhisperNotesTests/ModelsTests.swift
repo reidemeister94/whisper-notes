@@ -24,6 +24,29 @@ struct ModelsTests {
         #expect(t1 == t2)
     }
 
+    @Test(arguments: [
+        ("First line\nsecond line", "First line"),
+        ("\n\n  Hello there  \nmore", "Hello there"),
+        ("", ""),
+        (" \n\t\n", ""),
+    ])
+    func previewIsTheFirstNonBlankLine(_ content: String, _ preview: String) {
+        let note = Transcription(
+            id: UUID(), title: "A", content: content, folderId: nil, isFavorite: false, duration: 0,
+            audioFilename: nil, createdAt: Date(), updatedAt: Date(), tags: []
+        )
+        #expect(note.preview == preview)
+    }
+
+    @Test func previewOfAOneLineTranscriptIsCapped() {
+        let note = Transcription(
+            id: UUID(), title: "A", content: String(repeating: "parola ", count: 3000), folderId: nil,
+            isFavorite: false, duration: 0, audioFilename: nil, createdAt: Date(), updatedAt: Date(), tags: []
+        )
+        #expect(note.preview.count <= Transcription.previewLength)
+        #expect(note.preview.hasPrefix("parola parola"))
+    }
+
     @Test func transcriptionInequalityOnTitle() {
         let id = UUID()
         let now = Date()

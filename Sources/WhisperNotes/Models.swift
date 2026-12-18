@@ -64,6 +64,17 @@ public struct Tag: Identifiable, Hashable {
     ]
 }
 
+extension Transcription {
+    /// More than a list row shows; a transcript is often one 20,000-character line, too slow to lay out per row.
+    static let previewLength = 200
+
+    /// The first non-blank line of the text, for the list row. Reads only the characters it returns.
+    var preview: String {
+        let line = content.drop(while: \.isWhitespace).prefix { !$0.isNewline }
+        return String(line.prefix(Self.previewLength)).trimmingCharacters(in: .whitespaces)
+    }
+}
+
 extension Transcription: Transferable {
     public static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation(exporting: \.id.uuidString)
