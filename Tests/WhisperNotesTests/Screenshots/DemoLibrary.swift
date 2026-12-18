@@ -54,11 +54,12 @@ struct DemoLibrary {
         appState = AppState(db: db, notesFolder: notesFolder, backend: backend)
     }
 
-    /// The Markdown file the app wrote for the meeting note.
-    func meetingMarkdown() throws -> (name: String, text: String) {
+    /// The Markdown file the app wrote for the meeting note, with its path inside the notes folder.
+    func meetingMarkdown() throws -> (path: String, text: String) {
         let note = try #require(appState.transcriptions.first { $0.id == Self.meetingId })
-        let url = appState.notesFolder.fileURL(for: note, folderName: appState.folderName(for: note.folderId))
-        return try (url.lastPathComponent, String(contentsOf: url, encoding: .utf8))
+        let url = appState.markdownURL(of: note)
+        let path = url.path.replacingOccurrences(of: appState.notesFolder.baseURL.path + "/", with: "")
+        return try (path, String(contentsOf: url, encoding: .utf8))
     }
 
     private static func day(_ offset: Int, at hour: Int, _ minute: Int = 0) -> Date {

@@ -56,9 +56,10 @@ struct ReadmeScreenshots {
         let demo = try DemoLibrary()
         let file = try demo.meetingMarkdown()
         let view = MarkdownFileView(text: file.text)
-        let stage = Screenshot.Stage(view, size: CGSize(width: 760, height: 520), theme: theme, title: file.name)
-        // Where the file lives with the default notes folder.
-        stage.window.subtitle = "~/Documents/Whisper Notes/Work"
+        let path = file.path as NSString
+        let stage = Screenshot.Stage(view, size: CGSize(width: 760, height: 520), theme: theme, title: path.lastPathComponent)
+        // Where the file lives with the default notes folder: the note's own folder.
+        stage.window.subtitle = "~/Documents/Whisper Notes/" + path.deletingLastPathComponent
         await stage.settle()
         try await Screenshot.write("markdown-file", stage)
     }

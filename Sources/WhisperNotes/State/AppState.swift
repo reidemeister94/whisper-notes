@@ -85,7 +85,7 @@ public final class AppState: ObservableObject {
         didSet {
             guard notesPath != oldValue else { return }
             defaults?.set(notesPath, forKey: "notesPath")
-            moveMarkdownExport()
+            moveNotesFolder()
         }
     }
 
@@ -120,7 +120,7 @@ public final class AppState: ObservableObject {
         migrateLanguageIfNeeded()
 
         reload()
-        notesFolder.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
+        prepareNotesFolder()
         observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
@@ -209,9 +209,10 @@ public final class AppState: ObservableObject {
     }
 
     /// The export is one-way, so the new folder gets every note now; the old folder's files stay where they are.
-    private func moveMarkdownExport() {
-        notesFolder = NotesFolder(baseURL: URL(fileURLWithPath: notesPath))
+    private func moveNotesFolder() {
+        notesFolder = NotesFolder(baseURL: URL(fileURLWithPath: notesPath), compressAudio: notesFolder.compressAudio)
         notesFolder.rebuild(transcriptions: transcriptions, folders: folders)
+        exportAudio(of: transcriptions)
     }
 
     public func completeSetup() {
@@ -293,8 +294,8 @@ public final class AppState: ObservableObject {
             createdAt: now, updatedAt: now, tags: []
         )
         guard persist({ try db.insertTranscription(t) }) else { return nil }
-        let folderName = folders.first { $0.id == folderId }?.name
-        notesFolder.write(t, folderName: folderName)
+        notesFolder.write(t, folderName: folderName(for: folderId))
+        exportAudio(of: [t])
         reload()
         selectedTranscriptionId = t.id
         if let folderId {
@@ -312,8 +313,16 @@ public final class AppState: ObservableObject {
         updated.updatedAt = Date()
         guard persist({ try db.updateTranscription(updated) }) else { return }
 
-        let newFolderName = folders.first { $0.id == updated.folderId }?.name
-        notesFolder.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
+        notesFolder.write(
+            updated,
+            folderName: folderName(for: updated.folderId),
+            previousTitle: oldTitle,
+            previousFolderName: oldFolderName
+        )
+        // An import attaches its audio once converted; a note's audio never changes after that.
+        if updated.audioFilename != old?.audioFilename {
+            exportAudio(of: [updated])
+        }
 
         reload()
     }

@@ -280,7 +280,7 @@ final class AppStateTests {
 
         #expect(defaults.string(forKey: "notesPath") == newDir.path)
         #expect(state.notesFolder.baseURL.path == newDir.path)
-        let files = try FileManager.default.contentsOfDirectory(atPath: newDir.path)
+        let files = try FileManager.default.subpathsOfDirectory(atPath: newDir.path)
         #expect(files.filter { $0.hasSuffix(".md") }.count == 1)
     }
 
@@ -300,14 +300,14 @@ final class AppStateTests {
 
     @Test func createTranscriptionWritesMarkdown() {
         appState.createTranscription(title: "MarkdownTest", content: "Hello", folderId: nil, duration: 0, audioFilename: nil)
-        let fileURL = appState.notesFolder.fileURL(for: appState.transcriptions[0], folderName: nil)
+        let fileURL = appState.markdownURL(of: appState.transcriptions[0])
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
     @Test func deleteTranscriptionRemovesMarkdown() {
         appState.createTranscription(title: "ToDelete", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
-        let fileURL = appState.notesFolder.fileURL(for: t, folderName: nil)
+        let fileURL = appState.markdownURL(of: t)
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
         appState.deleteTranscription(t)
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
