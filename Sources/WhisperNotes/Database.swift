@@ -366,11 +366,43 @@ public final class Database {
         }
     }
 
+    /// Deletes the note, then its recording. A recording that cannot be removed stays as an orphan
+    /// (see `orphanedAudioFiles`) instead of failing a delete that already happened.
     func deleteTranscription(_ id: UUID) throws {
-        let sql = "DELETE FROM transcriptions WHERE id = ?"
-        try run(sql) { stmt in
+        let audio = strings("SELECT audio_filename FROM transcriptions WHERE id = ?") { stmt in
             bind(stmt, index: 1, value: id.uuidString)
         }
+        try run("DELETE FROM transcriptions WHERE id = ?") { stmt in
+            bind(stmt, index: 1, value: id.uuidString)
+        }
+        for name in audio {
+            try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(name))
+        }
+    }
+
+    // MARK: - Audio files
+
+    /// Recordings live next to the database, so a test database gets its own audio folder.
+    var audioDirectory: URL {
+        URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("Audio", isDirectory: true)
+    }
+
+    /// Recordings that no note references, such as one left by a quit during transcription. They are kept for recovery.
+    func orphanedAudioFiles() -> [String] {
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: audioDirectory.path) else { return [] }
+        let referenced = Set(strings("SELECT audio_filename FROM transcriptions WHERE audio_filename IS NOT NULL"))
+        return files.filter { !$0.hasPrefix(".") && !referenced.contains($0) }.sorted()
+    }
+
+    private func strings(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) -> [String] {
+        guard let stmt = prepare(sql) else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        bindings(stmt)
+        var result: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            if let value = column(stmt, index: 0) { result.append(value) }
+        }
+        return result
     }
 
     /// Must run inside the caller's transaction, so the row and its tags are saved together or not at all.

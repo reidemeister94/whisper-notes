@@ -243,6 +243,55 @@ final class DatabaseTests {
         #expect(db.fetchTranscriptions().isEmpty)
     }
 
+    // MARK: - Audio files
+
+    @Test func deletingANoteDeletesItsRecording() throws {
+        let audio = try makeRecording("a.wav")
+        let t = makeTranscription(audioFilename: "a.wav")
+        try db.insertTranscription(t)
+        try db.deleteTranscription(t.id)
+        #expect(!FileManager.default.fileExists(atPath: audio.path))
+    }
+
+    @Test func failedDeleteKeepsTheRecording() throws {
+        let audio = try makeRecording("a.wav")
+        let t = makeTranscription(audioFilename: "a.wav")
+        try db.insertTranscription(t)
+        try executeRawSQL(
+            at: temp.path("test.db"),
+            "CREATE TRIGGER refuse BEFORE DELETE ON transcriptions BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        )
+        #expect(throws: DatabaseError.self) { try self.db.deleteTranscription(t.id) }
+        #expect(FileManager.default.fileExists(atPath: audio.path))
+    }
+
+    @Test func deletingANoteWhoseRecordingIsMissingSucceeds() throws {
+        let t = makeTranscription(audioFilename: "gone.wav")
+        try db.insertTranscription(t)
+        try db.deleteTranscription(t.id)
+        #expect(db.fetchTranscriptions().isEmpty)
+    }
+
+    @Test func orphanedRecordingsAreListedNotDeleted() throws {
+        let orphan = try makeRecording("orphan.wav")
+        _ = try makeRecording("kept.wav")
+        _ = try makeRecording(".DS_Store")
+        try db.insertTranscription(makeTranscription(audioFilename: "kept.wav"))
+        #expect(db.orphanedAudioFiles() == ["orphan.wav"])
+        #expect(FileManager.default.fileExists(atPath: orphan.path))
+    }
+
+    @Test func noAudioFolderMeansNoOrphans() {
+        #expect(db.orphanedAudioFiles().isEmpty)
+    }
+
+    private func makeRecording(_ name: String) throws -> URL {
+        try FileManager.default.createDirectory(at: db.audioDirectory, withIntermediateDirectories: true)
+        let url = db.audioDirectory.appendingPathComponent(name)
+        try Data([0]).write(to: url)
+        return url
+    }
+
     // MARK: - Write failures
 
     @Test func insertIntoMissingFolderThrows() {
