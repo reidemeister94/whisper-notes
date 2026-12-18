@@ -19,12 +19,36 @@ struct ReadmeScreenshots {
         // The selected sidebar row is drawn with a material that the off-screen rendering shows as black.
         state.sidebarSelection = nil
         state.selectedTranscriptionId = DemoLibrary.meetingId
-        let content = ContentView().environmentObject(state)
+        // Glass cannot sample a backdrop off screen, so the floating controls draw their pre-glass look.
+        // An off-screen window is never key, which would draw the tinted Record button gray.
+        let content = ContentView().environmentObject(state).withoutGlass().environment(\.controlActiveState, .key)
         let stage = Screenshot.Stage(content, size: CGSize(width: 1120, height: 620), theme: theme, title: "WhisperNotes")
         await stage.settle()
         // Without its scroll background the sidebar list draws no vibrancy, which the rendering would drop.
         let sidebar = SidebarView().environmentObject(state).listStyle(.sidebar).scrollContentBackground(.hidden)
+            .environment(\.controlActiveState, .key)
         try await Screenshot.write("main-window", stage, sidebar: sidebar)
+    }
+
+    /// The sheet mid-take, drawn from fixed values: no microphone, no model.
+    @Test(arguments: Screenshot.Theme.allCases)
+    func recording(theme: Screenshot.Theme) async throws {
+        let demo = try DemoLibrary()
+        let options = TakeOptions()
+        options.title = "Platform sync: deploy plan"
+        options.folderId = demo.appState.folders.first { $0.name == "Work" }?.id
+        let panel = RecordingPanel(
+            take: TakeDisplay(isRecording: true, elapsed: "01:27", level: 0.62),
+            options: options,
+            preview: LivePreview(showing: "We move the staging deploy to Thursday, so QA gets two full days on the new build."),
+            onToggle: {}, onCancel: {}
+        )
+        .environmentObject(demo.appState)
+        .environment(\.controlActiveState, .key)
+        .background(Color(nsColor: .windowBackgroundColor))
+        let stage = Screenshot.Stage(panel, size: CGSize(width: 440, height: 450), theme: theme)
+        await stage.settle()
+        try await Screenshot.write("recording", stage)
     }
 
     @Test(arguments: Screenshot.Theme.allCases)

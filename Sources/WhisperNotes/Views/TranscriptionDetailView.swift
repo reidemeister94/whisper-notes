@@ -130,6 +130,7 @@ struct TranscriptionDetailView: View {
         } label: {
             Label("More", systemImage: "ellipsis")
         }
+        .menuIndicator(.hidden)
         .help("More")
     }
 

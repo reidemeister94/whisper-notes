@@ -33,11 +33,17 @@ cp -R WhisperNotes.app /Applications/
 open /Applications/WhisperNotes.app
 ```
 
-At first launch, pick your main language. Then open Settings with ⌘, and click **Run Setup**: it installs the engine and downloads the model, about 4.3 GB, once. The app is signed ad hoc, so macOS may block the first launch: click Open Anyway in System Settings > Privacy & Security.
+At first launch, pick your main language. Then open Settings with ⌘, and click **Download Speech Model**: it installs Cohere Transcribe 2, about 4.3 GB, once. The app is signed ad hoc, so macOS may block the first launch: click Open Anyway in System Settings > Privacy & Security.
 
 ## How it works
 
-1. Press ⌘N, or Control+Shift+Space in any app, and speak. A draft of the text appears after each pause.
+1. Click Record under the note list, press ⌘N, or press Control+Shift+Space in any app, and speak. A draft of the text appears after each pause.
+
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
+     <img src="docs/images/recording-light.png" alt="The recording sheet: elapsed time, level meter, the live draft, and the title, folder and language of the note" width="400">
+   </picture>
+
 2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.87 s.<sup>1</sup>
 3. Edit, tag and file the note. The app writes it to a Markdown file, with its metadata on top.
 
@@ -56,6 +62,7 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
 - A personal vocabulary for recurring mis-hearings: if the model writes "AVS" for "AWS", add the pair once.
 - Clean text without fillers, or verbatim text.
 - Folders, colored tags and favorites.
+- Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, export or delete them together.
 - Search that ignores case and accents: "perche" finds "perché".
 - A recording cut short by a crash comes back as a note at the next launch.
 
@@ -69,9 +76,10 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
 | ⇧⌘N | New folder |
 | ⇧⌘I | Import audio files |
 | ⌘S | Save the note now |
-| ⌘⌫ | Delete the selected note or folder, after a confirmation |
+| ⌘A | Select every note in the list |
+| ⌘⌫ | Delete the selected notes or folder, after one confirmation |
 | ⌘F | Search |
-| ⌘D | Add to or remove from Favorites |
+| ⌘D | Add the selected notes to Favorites, or remove them |
 | ⌘, | Settings |
 | Space | Play or pause, when the player has focus |
 
@@ -95,7 +103,7 @@ The database is the source of truth. The app writes the Markdown files and never
 <details>
 <summary>Troubleshooting</summary>
 
-- **"Transcription is not set up yet" or "out of date".** Open Settings and click Run Setup. If the log says "uv not found", run `brew install uv` first.
+- **"The speech model is not installed yet" or "needs an update".** Open Settings > Speech Model and click the button there. If it says WhisperNotes needs uv, run the command it shows in Terminal, then click Try Again.
 - **The level meter stays flat.** Allow WhisperNotes in System Settings > Privacy & Security > Microphone, and check the input in Sound.
 - **The shortcut does nothing.** Another app may hold it. Record a different one in Settings > Quick Capture.
 - **A note shows a transcription error.** Click Retry. Details are in `~/Library/Application Support/WhisperNotes/CohereBackend/worker.log`.
