@@ -251,9 +251,7 @@ final class AppStateTests {
     }
 
     @Test func settingsPersistOnChange() throws {
-        let suite = "WhisperNotesTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try temp.defaults()
         let state = AppState(db: Database(path: temp.path("second.db")), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
         state.language = "en"
         state.completeSetup()
@@ -261,11 +259,20 @@ final class AppStateTests {
         #expect(defaults.bool(forKey: "hasCompletedSetup"))
     }
 
+    @Test func settingsLeaveNothingInPreferences() throws {
+        let defaults = try temp.defaults()
+        defaults.set("en", forKey: "language")
+        defaults.synchronize()
+
+        let preferences = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
+        let names = try FileManager.default.contentsOfDirectory(atPath: preferences.path)
+        #expect(!names.contains { $0.contains(temp.url.lastPathComponent) })
+        #expect(FileManager.default.fileExists(atPath: temp.path("defaults.plist")))
+    }
+
     @Test func changingNotesFolderPersistsItAndWritesEveryNoteThere() throws {
-        let suite = "WhisperNotesTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try temp.defaults()
         let newDir = tempDir.appendingPathComponent("moved")
-        defer { defaults.removePersistentDomain(forName: suite) }
         let state = AppState(db: Database(path: temp.path("second.db")), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
         state.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 0, audioFilename: nil)
 

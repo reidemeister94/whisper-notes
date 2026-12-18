@@ -21,6 +21,8 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 mkdir -p "$APP_SUPPORT"
+# Without the stamp the app sees the venv as not ready, so no transcription starts on a half-replaced venv.
+rm -f "$VENV_DIR/requirements.sha256"
 uv venv --allow-existing --python 3.12 "$VENV_DIR"
 # sync, not install: the venv then matches requirements.txt exactly, also after an upgrade.
 uv pip sync --python "$PYTHON" "$BACKEND_DIR/requirements.txt"

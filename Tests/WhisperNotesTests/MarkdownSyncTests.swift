@@ -213,6 +213,7 @@ final class MarkdownSyncTests {
         try writeOldExport("Work/Riunione.md", id: twins[0].id)
         try writeOldExport("Root.md", id: rootNote.id)
         try writeOldExport("Work/Another tool.md", id: UUID())
+        try writeOldExport("Work/Riunione - my copy.md", id: twins[0].id)
         try "my own note".write(to: tempDir.appendingPathComponent("Work/Mine.md"), atomically: true, encoding: .utf8)
         try Data([1]).write(to: tempDir.appendingPathComponent("Work/photo.png"))
 
@@ -220,8 +221,42 @@ final class MarkdownSyncTests {
 
         let expected = (twins.map { sync.fileURL(for: $0, folderName: "Work") } + [sync.fileURL(for: rootNote, folderName: nil)])
             .map { $0.path.replacingOccurrences(of: tempDir.path + "/", with: "") }
-        #expect(try Set(markdownFiles()) == Set(expected + ["Work/Mine.md", "Work/Another tool.md"]))
+        #expect(try Set(markdownFiles()) == Set(expected + ["Work/Mine.md", "Work/Another tool.md", "Work/Riunione - my copy.md"]))
         #expect(exists("Work/photo.png"))
+    }
+
+    @Test func rebuildKeepsACopyTheUserMovedOrRenamed() throws {
+        let note = makeTranscription(title: "Meeting", content: "x")
+        sync.write(note, folderName: nil)
+        let exported = sync.fileURL(for: note, folderName: nil)
+        try FileManager.default.createDirectory(at: tempDir.appendingPathComponent("Projects"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: exported, to: tempDir.appendingPathComponent("Projects/Meeting - my edited copy.md"))
+        try FileManager.default.copyItem(at: exported, to: tempDir.appendingPathComponent("Meeting copy.md"))
+
+        sync.rebuild(transcriptions: [note], folders: [])
+
+        #expect(exists("Projects/Meeting - my edited copy.md"))
+        #expect(exists("Meeting copy.md"))
+    }
+
+    @Test func rebuildRemovesTheCurrentFileNameAtAnOutdatedPath() throws {
+        let folder = Folder(id: UUID(), name: "Work", sortOrder: 0, createdAt: Date())
+        let note = makeTranscription(title: "Meeting", content: "x", folderId: folder.id)
+        sync.write(note, folderName: "Old")
+
+        sync.rebuild(transcriptions: [note], folders: [folder])
+
+        #expect(try markdownFiles() == ["Work/" + sync.fileURL(for: note, folderName: nil).lastPathComponent])
+    }
+
+    @Test func rebuildOfACurrentExportKeepsAFileWithAnOldStyleName() throws {
+        let note = makeTranscription(title: "Ideas", content: "x")
+        sync.rebuild(transcriptions: [note], folders: [])
+        try writeOldExport("Ideas.md", id: note.id)
+
+        sync.rebuild(transcriptions: [note], folders: [])
+
+        #expect(exists("Ideas.md"))
     }
 
     @Test func rebuildCreatesEveryFolderDirectory() {

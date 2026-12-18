@@ -166,6 +166,43 @@ struct TranscriptionEngineTests {
         #expect(!engine.isRunning)
     }
 
+    @Test func shutdownFailsEveryPendingRequestAndStartsNoWorker() async {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        let engine = makeEngine()
+
+        let first = Task { try await engine.transcribe(audioURL: URL(fileURLWithPath: "/a.wav"), language: "it", verbatim: false) }
+        let second = Task { try await engine.transcribe(audioURL: URL(fileURLWithPath: "/b.wav"), language: "it", verbatim: false) }
+        await eventually { held.count == 1 }
+        engine.shutdown()
+
+        await #expect(throws: TranscriptionEngineError.self) { try await first.value }
+        await #expect(throws: TranscriptionEngineError.self) { try await second.value }
+        await #expect(throws: TranscriptionEngineError.self) {
+            try await engine.transcribe(audioURL: audio, language: "it", verbatim: false)
+        }
+        #expect(workers.launched.count == 1)
+        #expect(!engine.isRunning)
+    }
+
+    @Test func stopFailsEveryPendingRequestAndALaterOneStartsAFreshWorker() async throws {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        let engine = makeEngine()
+
+        let first = Task { try await engine.transcribe(audioURL: URL(fileURLWithPath: "/a.wav"), language: "it", verbatim: false) }
+        let second = Task { try await engine.transcribe(audioURL: URL(fileURLWithPath: "/b.wav"), language: "it", verbatim: false) }
+        await eventually { held.count == 1 }
+        engine.stop()
+
+        await #expect(throws: TranscriptionEngineError.self) { try await first.value }
+        await #expect(throws: TranscriptionEngineError.self) { try await second.value }
+        #expect(workers.launched.count == 1)
+        workers.respond = { worker, request in worker.answer(request, text: "after setup") }
+        #expect(try await engine.transcribe(audioURL: audio, language: "it", verbatim: false) == "after setup")
+        #expect(workers.launched.count == 2)
+    }
+
     @Test func aLaunchFailureIsReported() async {
         workers.launchError = CocoaError(.fileNoSuchFile)
         let engine = makeEngine()

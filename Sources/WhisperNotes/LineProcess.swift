@@ -4,12 +4,14 @@ import Foundation
 @MainActor
 final class LineProcess: WorkerProcess {
     enum ErrorOutput {
-        /// stderr goes straight to this file, truncated at launch: a file never fills up and blocks the child
-        /// the way an unread pipe does, and it keeps the last worker's traceback for diagnosis.
+        /// stderr is appended straight to this file: a file never fills up and blocks the child the way an unread
+        /// pipe does, and a retry keeps the crashed worker's traceback. A file over `logLimit` starts over when a worker starts.
         case file(URL)
         /// stderr joins stdout and is read as lines too.
         case merged
     }
+
+    static let logLimit = 1_000_000
 
     private let process = Process()
     private let input = Pipe()
@@ -83,8 +85,12 @@ final class LineProcess: WorkerProcess {
             return nil
         case let .file(url):
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: url.path, contents: nil)
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
+            if size.map({ $0 > logLimit }) ?? true {
+                FileManager.default.createFile(atPath: url.path, contents: nil)
+            }
             let handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
             process.standardError = handle
             return handle
         }

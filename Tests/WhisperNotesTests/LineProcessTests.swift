@@ -57,9 +57,19 @@ final class LineProcessTests {
         #expect(try FileManager.default.attributesOfItem(atPath: log.path)[.size] as? Int == 400_000)
     }
 
-    @Test func theLogHoldsOnlyTheCurrentWorker() async throws {
+    @Test func theLogKeepsTheCrashOfThePreviousWorker() async throws {
         let log = root.appendingPathComponent("worker.log")
-        try "old run\n".write(to: log, atomically: true, encoding: .utf8)
+        try "old traceback\n".write(to: log, atomically: true, encoding: .utf8)
+
+        _ = try start("echo new >&2", errorOutput: .file(log))
+        await eventually { exitCode != nil }
+
+        #expect(try String(contentsOf: log, encoding: .utf8) == "old traceback\nnew\n")
+    }
+
+    @Test func aLogOverTheLimitStartsOver() async throws {
+        let log = root.appendingPathComponent("worker.log")
+        try Data(count: LineProcess.logLimit + 1).write(to: log)
 
         _ = try start("echo new >&2", errorOutput: .file(log))
         await eventually { exitCode != nil }

@@ -62,6 +62,9 @@ final class TranscriptionEngine {
     private var queueTail: Task<Void, Never>?
     private var queuedCount = 0
     private var idleTask: Task<Void, Never>?
+    private var isShutDown = false
+    /// Bumped by `stop()`, so a request queued before it fails instead of starting a worker.
+    private var stopCount = 0
     private var isDownloading = false {
         didSet { if isDownloading != oldValue { onDownloadingChange?(isDownloading) } }
     }
@@ -107,10 +110,18 @@ final class TranscriptionEngine {
         return reply.text ?? ""
     }
 
-    func shutdown() {
+    /// Stops the worker and fails the request in flight and every queued one; a later request starts a new worker.
+    func stop() {
+        stopCount += 1
         idleTask?.cancel()
         stopWorker()
         complete(.failure(TranscriptionEngineError.workerExited(SIGTERM)))
+    }
+
+    /// At quit: like `stop()`, and no worker starts again.
+    func shutdown() {
+        isShutDown = true
+        stop()
     }
 
     nonisolated static func audioDuration(of url: URL) -> TimeInterval {
@@ -128,8 +139,12 @@ final class TranscriptionEngine {
             if queuedCount == 0 { scheduleIdleShutdown() }
         }
         let previous = queueTail
+        let stopsAtEnqueue = stopCount
         let task = Task {
             await previous?.value
+            guard self.stopCount == stopsAtEnqueue, !self.isShutDown else {
+                throw TranscriptionEngineError.workerExited(SIGTERM)
+            }
             return try await self.send(request, timeout: timeout)
         }
         queueTail = Task { _ = try? await task.value }

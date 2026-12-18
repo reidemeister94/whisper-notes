@@ -201,6 +201,42 @@ final class AppStateTranscriptionTests {
         #expect(workers.launched.isEmpty)
     }
 
+    @Test func setupStopsTheWorkerAndNoTranscriptionRunsUntilItEnds() async throws {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        try appState.saveRecording(makeRecording(), title: "First", folderId: nil, language: nil)
+        let first = try #require(appState.selectedTranscriptionId)
+        try appState.saveRecording(makeRecording(), title: "Queued", folderId: nil, language: nil)
+        let queued = try #require(appState.selectedTranscriptionId)
+        await eventually { held.count == 1 }
+        // The stub setup runs until the test creates `go`, then stamps the venv as the real script does.
+        let go = temp.url.appendingPathComponent("go")
+        let stamp = try TestBackend.shasum(#require(appState.backend.requirementsURL))
+        let script = temp.url.appendingPathComponent("setup.sh")
+        try """
+        while [ ! -e '\(go.path)' ]; do sleep 0.02; done
+        echo \(stamp) > '\(appState.backend.stampURL.path)'
+        """.write(to: script, atomically: true, encoding: .utf8)
+        appState.backend.setupScriptURL = script
+
+        appState.runBackendSetup(uvPath: "/opt/uv-test/uv")
+        await eventually { appState.transcriptionStates.values.allSatisfy { $0 != .transcribing } }
+        appState.refreshBackendStatus()
+        try appState.saveRecording(makeRecording(), title: "During setup", folderId: nil, language: nil)
+        let during = try #require(appState.selectedTranscriptionId)
+
+        #expect(workers.launched.first?.isTerminated == true)
+        #expect(workers.launched.count == 1)
+        #expect(appState.transcriptionStates[first] != .transcribing)
+        #expect(appState.transcriptionStates[queued] != .transcribing)
+        #expect(appState.backendStatus == .settingUp)
+        #expect(appState.transcriptionStates[during] == .failed(BackendStatus.settingUp.message))
+
+        FileManager.default.createFile(atPath: go.path, contents: nil)
+        await eventually { appState.setupRun?.isRunning == false }
+        #expect(appState.backendStatus == .ready)
+    }
+
     @Test func openingTheRecordingSheetPreparesAReadyBackend() async {
         appState.recordingSheetOpened()
 
@@ -222,9 +258,7 @@ final class AppStateBackendTests {
     }
 
     @Test func transcriptStyleDefaultsToCleanAndPersists() throws {
-        let suite = "whisper-notes-test-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = try temp.defaults()
         let state = AppState(
             db: Database(path: temp.path("notes.db")),
             mdSync: MarkdownSync(baseURL: temp.url.appendingPathComponent("Notes")),

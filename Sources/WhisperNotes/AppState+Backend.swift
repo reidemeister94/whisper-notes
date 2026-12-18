@@ -26,7 +26,7 @@ struct SetupRun: Equatable {
 
 extension AppState {
     func refreshBackendStatus() {
-        backendStatus = backend.status()
+        backendStatus = setupProcess == nil ? backend.status() : .settingUp
     }
 
     /// Runs the bundled setup script inside the app; `uvPath` is found where installers put uv.
@@ -44,6 +44,8 @@ extension AppState {
         // The script builds the venv the app checks, also when WHISPER_NOTES_COHERE_PYTHON moved it.
         environment["WHISPER_NOTES_COHERE_HOME"] = backend.venvDirectory.deletingLastPathComponent().path
         setupRun = SetupRun()
+        // The worker would run on a venv being replaced, next to the second model copy setup loads.
+        engine.stop()
         do {
             let process = try LineProcess(
                 executable: URL(fileURLWithPath: "/bin/bash"),
@@ -55,6 +57,7 @@ extension AppState {
             )
             process.closeInput()
             setupProcess = process
+            refreshBackendStatus()
         } catch {
             setupRun = SetupRun(lines: [error.localizedDescription], exitCode: 1)
         }

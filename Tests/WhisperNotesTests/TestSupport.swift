@@ -19,6 +19,12 @@ final class TemporaryDirectory {
     func path(_ name: String) -> String {
         url.appendingPathComponent(name).path
     }
+
+    /// Settings kept in this folder: a suite named by an absolute path stores its plist at that path, while a
+    /// plain suite name leaves a file in ~/Library/Preferences that `removePersistentDomain` empties but keeps.
+    func defaults() throws -> UserDefaults {
+        try #require(UserDefaults(suiteName: path("defaults")))
+    }
 }
 
 /// Runs SQL on its own connection, as another process would, to set up states the app cannot create.
