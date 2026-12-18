@@ -1,10 +1,15 @@
-import XCTest
+import Foundation
+import Testing
 @testable import WhisperNotesLib
 
-final class ModelsTests: XCTestCase {
+/// Swift Testing also exports a `Tag`; this module-wide alias makes `Tag` mean the app model in every test file.
+typealias Tag = WhisperNotesLib.Tag
+
+struct ModelsTests {
+
     // MARK: - Transcription
 
-    func testTranscriptionEquality() {
+    @Test func transcriptionEquality() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -18,10 +23,10 @@ final class ModelsTests: XCTestCase {
             createdAt: now, updatedAt: now, tags: []
         )
         // Equality checks id, title, isFavorite, folderId, updatedAt, tags — NOT content
-        XCTAssertEqual(t1, t2)
+        #expect(t1 == t2)
     }
 
-    func testTranscriptionInequalityOnTitle() {
+    @Test func transcriptionInequalityOnTitle() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -34,10 +39,10 @@ final class ModelsTests: XCTestCase {
             isFavorite: false, duration: 0, audioFilename: nil,
             createdAt: now, updatedAt: now, tags: []
         )
-        XCTAssertNotEqual(t1, t2)
+        #expect(t1 != t2)
     }
 
-    func testTranscriptionHashUsesOnlyId() {
+    @Test func transcriptionHashUsesOnlyId() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -50,10 +55,10 @@ final class ModelsTests: XCTestCase {
             isFavorite: true, duration: 99, audioFilename: nil,
             createdAt: now, updatedAt: now, tags: []
         )
-        XCTAssertEqual(t1.hashValue, t2.hashValue)
+        #expect(t1.hashValue == t2.hashValue)
     }
 
-    func testTranscriptionInequalityOnFavorite() {
+    @Test func transcriptionInequalityOnFavorite() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -66,10 +71,10 @@ final class ModelsTests: XCTestCase {
             isFavorite: true, duration: 0, audioFilename: nil,
             createdAt: now, updatedAt: now, tags: []
         )
-        XCTAssertNotEqual(t1, t2)
+        #expect(t1 != t2)
     }
 
-    func testTranscriptionInequalityOnFolder() {
+    @Test func transcriptionInequalityOnFolder() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -82,34 +87,34 @@ final class ModelsTests: XCTestCase {
             isFavorite: false, duration: 0, audioFilename: nil,
             createdAt: now, updatedAt: now, tags: []
         )
-        XCTAssertNotEqual(t1, t2)
+        #expect(t1 != t2)
     }
 
     // MARK: - Tag
 
-    func testTagPresetColorsCount() {
-        XCTAssertEqual(Tag.presetColors.count, 8)
+    @Test func tagPresetColorsCount() {
+        #expect(Tag.presetColors.count == 8)
     }
 
-    func testTagPresetColorsAreValidHex() {
+    @Test func tagPresetColorsAreValidHex() {
         for color in Tag.presetColors {
-            XCTAssertTrue(color.hasPrefix("#"), "Color should start with #: \(color)")
-            XCTAssertEqual(color.count, 7, "Color should be 7 chars: \(color)")
+            #expect(color.hasPrefix("#"), "Color should start with #: \(color)")
+            #expect(color.count == 7, "Color should be 7 chars: \(color)")
         }
     }
 
     // MARK: - SidebarSelection
 
-    func testSidebarSelectionHashable() {
+    @Test func sidebarSelectionHashable() {
         let set: Set<SidebarSelection> = [.all, .favorites, .recent, .folder(UUID()), .tag(UUID())]
-        XCTAssertEqual(set.count, 5)
+        #expect(set.count == 5)
     }
 
-    func testSidebarSelectionEquality() {
+    @Test func sidebarSelectionEquality() {
         let id = UUID()
-        XCTAssertEqual(SidebarSelection.folder(id), SidebarSelection.folder(id))
-        XCTAssertNotEqual(SidebarSelection.folder(id), SidebarSelection.tag(id))
-        XCTAssertEqual(SidebarSelection.all, SidebarSelection.all)
-        XCTAssertNotEqual(SidebarSelection.all, SidebarSelection.favorites)
+        #expect(SidebarSelection.folder(id) == SidebarSelection.folder(id))
+        #expect(SidebarSelection.folder(id) != SidebarSelection.tag(id))
+        #expect(SidebarSelection.all == SidebarSelection.all)
+        #expect(SidebarSelection.all != SidebarSelection.favorites)
     }
 }

@@ -1,165 +1,163 @@
-import XCTest
+import Foundation
+import Testing
 @testable import WhisperNotesLib
 
-final class DatabaseTests: XCTestCase {
-    var db: Database!
-    var dbPath: String!
+/// Swift Testing creates one instance per test, so init/deinit are the per-test setUp/tearDown.
+final class DatabaseTests {
+    let dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
+    let db: Database
 
-    override func setUp() {
-        super.setUp()
-        dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
+    init() {
         db = Database(path: dbPath)
     }
 
-    override func tearDown() {
-        db = nil
+    deinit {
         try? FileManager.default.removeItem(atPath: dbPath)
-        super.tearDown()
     }
 
     // MARK: - Empty database
 
-    func testEmptyDatabaseReturnsEmptyArrays() {
-        XCTAssertTrue(db.fetchFolders().isEmpty)
-        XCTAssertTrue(db.fetchTags().isEmpty)
-        XCTAssertTrue(db.fetchTranscriptions().isEmpty)
+    @Test func emptyDatabaseReturnsEmptyArrays() {
+        #expect(db.fetchFolders().isEmpty)
+        #expect(db.fetchTags().isEmpty)
+        #expect(db.fetchTranscriptions().isEmpty)
     }
 
     // MARK: - Folder CRUD
 
-    func testInsertAndFetchFolder() {
+    @Test func insertAndFetchFolder() {
         let folder = Folder(id: UUID(), name: "Test Folder", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         let fetched = db.fetchFolders()
-        XCTAssertEqual(fetched.count, 1)
-        XCTAssertEqual(fetched[0].id, folder.id)
-        XCTAssertEqual(fetched[0].name, "Test Folder")
-        XCTAssertEqual(fetched[0].sortOrder, 0)
+        #expect(fetched.count == 1)
+        #expect(fetched[0].id == folder.id)
+        #expect(fetched[0].name == "Test Folder")
+        #expect(fetched[0].sortOrder == 0)
     }
 
-    func testFetchFoldersSortedByOrder() {
+    @Test func fetchFoldersSortedByOrder() {
         let f1 = Folder(id: UUID(), name: "B Folder", sortOrder: 1, createdAt: Date())
         let f2 = Folder(id: UUID(), name: "A Folder", sortOrder: 0, createdAt: Date())
         db.insertFolder(f1)
         db.insertFolder(f2)
         let fetched = db.fetchFolders()
-        XCTAssertEqual(fetched[0].name, "A Folder")
-        XCTAssertEqual(fetched[1].name, "B Folder")
+        #expect(fetched[0].name == "A Folder")
+        #expect(fetched[1].name == "B Folder")
     }
 
-    func testUpdateFolder() {
+    @Test func updateFolder() {
         var folder = Folder(id: UUID(), name: "Original", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         folder.name = "Updated"
         db.updateFolder(folder)
         let fetched = db.fetchFolders()
-        XCTAssertEqual(fetched[0].name, "Updated")
+        #expect(fetched[0].name == "Updated")
     }
 
-    func testDeleteFolder() {
+    @Test func deleteFolder() {
         let folder = Folder(id: UUID(), name: "ToDelete", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         db.deleteFolder(folder.id)
-        XCTAssertTrue(db.fetchFolders().isEmpty)
+        #expect(db.fetchFolders().isEmpty)
     }
 
-    func testDeleteFolderSetsFolderIdToNull() {
+    @Test func deleteFolderSetsFolderIdToNull() {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         let t = makeTranscription(folderId: folder.id)
         db.insertTranscription(t)
         db.deleteFolder(folder.id)
         let fetched = db.fetchTranscriptions()
-        XCTAssertNil(fetched[0].folderId)
+        #expect(fetched[0].folderId == nil)
     }
 
-    func testFolderTranscriptionCount() {
+    @Test func folderTranscriptionCount() {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         for i in 0 ..< 3 {
             db.insertTranscription(makeTranscription(title: "T\(i)", folderId: folder.id))
         }
         let fetched = db.fetchFolders()
-        XCTAssertEqual(fetched[0].transcriptionCount, 3)
+        #expect(fetched[0].transcriptionCount == 3)
     }
 
     // MARK: - Tag CRUD
 
-    func testInsertAndFetchTag() {
+    @Test func insertAndFetchTag() {
         let tag = Tag(id: UUID(), name: "Important", color: "#FF453A")
         db.insertTag(tag)
         let fetched = db.fetchTags()
-        XCTAssertEqual(fetched.count, 1)
-        XCTAssertEqual(fetched[0].name, "Important")
-        XCTAssertEqual(fetched[0].color, "#FF453A")
+        #expect(fetched.count == 1)
+        #expect(fetched[0].name == "Important")
+        #expect(fetched[0].color == "#FF453A")
     }
 
-    func testTagUniqueName() {
+    @Test func tagUniqueName() {
         let tag1 = Tag(id: UUID(), name: "Dup", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "Dup", color: "#0A84FF")
         db.insertTag(tag1)
         db.insertTag(tag2) // INSERT OR IGNORE
         let fetched = db.fetchTags()
-        XCTAssertEqual(fetched.count, 1)
-        XCTAssertEqual(fetched[0].color, "#FF453A")
+        #expect(fetched.count == 1)
+        #expect(fetched[0].color == "#FF453A")
     }
 
-    func testUpdateTag() {
+    @Test func updateTag() {
         var tag = Tag(id: UUID(), name: "Old", color: "#FF453A")
         db.insertTag(tag)
         tag.name = "New"
         tag.color = "#0A84FF"
         db.updateTag(tag)
         let fetched = db.fetchTags()
-        XCTAssertEqual(fetched[0].name, "New")
-        XCTAssertEqual(fetched[0].color, "#0A84FF")
+        #expect(fetched[0].name == "New")
+        #expect(fetched[0].color == "#0A84FF")
     }
 
-    func testDeleteTag() {
+    @Test func deleteTag() {
         let tag = Tag(id: UUID(), name: "ToDelete", color: "#FF453A")
         db.insertTag(tag)
         db.deleteTag(tag.id)
-        XCTAssertTrue(db.fetchTags().isEmpty)
+        #expect(db.fetchTags().isEmpty)
     }
 
-    func testDeleteTagCascadesFromTranscriptions() {
+    @Test func deleteTagCascadesFromTranscriptions() {
         let tag = Tag(id: UUID(), name: "T", color: "#FF453A")
         db.insertTag(tag)
         let t = makeTranscription(tags: [tag])
         db.insertTranscription(t)
         db.deleteTag(tag.id)
         let fetched = db.fetchTranscriptions()
-        XCTAssertTrue(fetched[0].tags.isEmpty)
+        #expect(fetched[0].tags.isEmpty)
     }
 
     // MARK: - Transcription CRUD
 
-    func testInsertAndFetchTranscription() {
+    @Test func insertAndFetchTranscription() {
         let t = makeTranscription(
             title: "Test", content: "Hello world",
             isFavorite: true, duration: 42.5, audioFilename: "test.wav"
         )
         db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched.count, 1)
-        XCTAssertEqual(fetched[0].title, "Test")
-        XCTAssertEqual(fetched[0].content, "Hello world")
-        XCTAssertTrue(fetched[0].isFavorite)
-        XCTAssertEqual(fetched[0].duration, 42.5, accuracy: 0.1)
-        XCTAssertEqual(fetched[0].audioFilename, "test.wav")
+        #expect(fetched.count == 1)
+        #expect(fetched[0].title == "Test")
+        #expect(fetched[0].content == "Hello world")
+        #expect(fetched[0].isFavorite)
+        #expect(abs(fetched[0].duration - 42.5) <= 0.1)
+        #expect(fetched[0].audioFilename == "test.wav")
     }
 
-    func testTranscriptionOrderedByCreatedAtDesc() {
+    @Test func transcriptionOrderedByCreatedAtDesc() {
         let old = makeTranscription(title: "Old", createdAt: Date(timeIntervalSinceNow: -3600))
         let new = makeTranscription(title: "New", createdAt: Date())
         db.insertTranscription(old)
         db.insertTranscription(new)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched[0].title, "New")
-        XCTAssertEqual(fetched[1].title, "Old")
+        #expect(fetched[0].title == "New")
+        #expect(fetched[1].title == "Old")
     }
 
-    func testUpdateTranscription() {
+    @Test func updateTranscription() {
         var t = makeTranscription(title: "Original", content: "A")
         db.insertTranscription(t)
         t.title = "Updated"
@@ -167,19 +165,19 @@ final class DatabaseTests: XCTestCase {
         t.isFavorite = true
         db.updateTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched[0].title, "Updated")
-        XCTAssertEqual(fetched[0].content, "B")
-        XCTAssertTrue(fetched[0].isFavorite)
+        #expect(fetched[0].title == "Updated")
+        #expect(fetched[0].content == "B")
+        #expect(fetched[0].isFavorite)
     }
 
-    func testDeleteTranscription() {
+    @Test func deleteTranscription() {
         let t = makeTranscription()
         db.insertTranscription(t)
         db.deleteTranscription(t.id)
-        XCTAssertTrue(db.fetchTranscriptions().isEmpty)
+        #expect(db.fetchTranscriptions().isEmpty)
     }
 
-    func testTranscriptionWithTags() {
+    @Test func transcriptionWithTags() {
         let tag1 = Tag(id: UUID(), name: "Tag1", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "Tag2", color: "#0A84FF")
         db.insertTag(tag1)
@@ -187,13 +185,13 @@ final class DatabaseTests: XCTestCase {
         let t = makeTranscription(tags: [tag1, tag2])
         db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched[0].tags.count, 2)
+        #expect(fetched[0].tags.count == 2)
         let names = Set(fetched[0].tags.map(\.name))
-        XCTAssertTrue(names.contains("Tag1"))
-        XCTAssertTrue(names.contains("Tag2"))
+        #expect(names.contains("Tag1"))
+        #expect(names.contains("Tag2"))
     }
 
-    func testSyncTagsReplacesExistingTags() {
+    @Test func syncTagsReplacesExistingTags() {
         let tag1 = Tag(id: UUID(), name: "T1", color: "#FF453A")
         let tag2 = Tag(id: UUID(), name: "T2", color: "#0A84FF")
         db.insertTag(tag1)
@@ -203,49 +201,49 @@ final class DatabaseTests: XCTestCase {
         t.tags = [tag2]
         db.updateTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched[0].tags.count, 1)
-        XCTAssertEqual(fetched[0].tags[0].name, "T2")
+        #expect(fetched[0].tags.count == 1)
+        #expect(fetched[0].tags[0].name == "T2")
     }
 
-    func testTranscriptionWithFolder() {
+    @Test func transcriptionWithFolder() {
         let folder = Folder(id: UUID(), name: "F", sortOrder: 0, createdAt: Date())
         db.insertFolder(folder)
         let t = makeTranscription(folderId: folder.id)
         db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched[0].folderId, folder.id)
+        #expect(fetched[0].folderId == folder.id)
     }
 
     // MARK: - Edge cases
 
-    func testInsertTranscriptionWithNilFolder() {
+    @Test func insertTranscriptionWithNilFolder() {
         let t = makeTranscription(folderId: nil)
         db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertEqual(fetched.count, 1)
-        XCTAssertNil(fetched[0].folderId)
+        #expect(fetched.count == 1)
+        #expect(fetched[0].folderId == nil)
     }
 
-    func testFetchTranscriptionsWithNoTags() {
+    @Test func fetchTranscriptionsWithNoTags() {
         let t = makeTranscription()
         db.insertTranscription(t)
         let fetched = db.fetchTranscriptions()
-        XCTAssertTrue(fetched[0].tags.isEmpty)
+        #expect(fetched[0].tags.isEmpty)
     }
 
-    func testDeleteNonExistentFolder() {
+    @Test func deleteNonExistentFolder() {
         db.deleteFolder(UUID()) // Should not crash
-        XCTAssertTrue(db.fetchFolders().isEmpty)
+        #expect(db.fetchFolders().isEmpty)
     }
 
-    func testDeleteNonExistentTag() {
+    @Test func deleteNonExistentTag() {
         db.deleteTag(UUID()) // Should not crash
-        XCTAssertTrue(db.fetchTags().isEmpty)
+        #expect(db.fetchTags().isEmpty)
     }
 
-    func testDeleteNonExistentTranscription() {
+    @Test func deleteNonExistentTranscription() {
         db.deleteTranscription(UUID()) // Should not crash
-        XCTAssertTrue(db.fetchTranscriptions().isEmpty)
+        #expect(db.fetchTranscriptions().isEmpty)
     }
 
     // MARK: - Helpers

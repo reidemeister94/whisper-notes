@@ -1,29 +1,29 @@
 import SwiftUI
-import XCTest
+import Testing
 @testable import WhisperNotesLib
 
-final class ColorExtensionTests: XCTestCase {
-    func testHexWithHash() {
+struct ColorExtensionTests {
+    @Test func hexWithHash() {
         let color = Color(hex: "#FF0000")
         _ = color // No crash = success
     }
 
-    func testHexWithoutHash() {
+    @Test func hexWithoutHash() {
         let color = Color(hex: "00FF00")
         _ = color
     }
 
-    func testShortHexDoesNotCrash() {
+    @Test func shortHexDoesNotCrash() {
         let color = Color(hex: "FFF")
         _ = color
     }
 
-    func testEmptyStringDoesNotCrash() {
+    @Test func emptyStringDoesNotCrash() {
         let color = Color(hex: "")
         _ = color
     }
 
-    func testAllPresetColorsParseWithoutCrash() {
+    @Test func allPresetColorsParseWithoutCrash() {
         for hex in Tag.presetColors {
             _ = Color(hex: hex)
         }

@@ -1,37 +1,34 @@
-import XCTest
+import Foundation
+import Testing
 @testable import WhisperNotesLib
 
-final class CohereServiceTests: XCTestCase {
-    func testPythonPathIsTheAppVenvByDefault() {
-        XCTAssertEqual(
-            CohereService.pythonPath(environment: [:]),
-            CohereService.applicationSupportPythonPath
-        )
-        XCTAssertTrue(CohereService.applicationSupportPythonPath.hasSuffix("CohereBackend/venv/bin/python"))
+struct CohereServiceTests {
+    @Test func pythonPathIsTheAppVenvByDefault() {
+        #expect(CohereService.pythonPath(environment: [:]) == CohereService.applicationSupportPythonPath)
+        #expect(CohereService.applicationSupportPythonPath.hasSuffix("CohereBackend/venv/bin/python"))
     }
 
-    func testPythonPathEnvironmentOverride() {
-        XCTAssertEqual(
-            CohereService.pythonPath(environment: ["WHISPER_NOTES_COHERE_PYTHON": "/custom/python"]),
-            "/custom/python"
+    @Test func pythonPathEnvironmentOverride() {
+        #expect(
+            CohereService.pythonPath(environment: ["WHISPER_NOTES_COHERE_PYTHON": "/custom/python"]) == "/custom/python"
         )
     }
 
-    func testBundledBackendScriptPathPointsToCohereBackend() {
+    @Test func bundledBackendScriptPathPointsToCohereBackend() {
         let path = CohereService.defaultBackendScriptURL.path
 
-        XCTAssertTrue(path.contains("CohereBackend"))
-        XCTAssertTrue(path.hasSuffix("/cohere_transcribe.py"))
+        #expect(path.contains("CohereBackend"))
+        #expect(path.hasSuffix("/cohere_transcribe.py"))
     }
 
-    func testSetupCommandUsesBundledSetupScript() {
+    @Test func setupCommandUsesBundledSetupScript() {
         let command = CohereService.setupCommand
 
-        XCTAssertTrue(command.hasPrefix("bash "))
-        XCTAssertTrue(command.contains("setup_cohere_backend.sh"))
+        #expect(command.hasPrefix("bash "))
+        #expect(command.contains("setup_cohere_backend.sh"))
     }
 
-    func testArgumentsIncludeAudioPathAndLanguage() {
+    @Test func argumentsIncludeAudioPathAndLanguage() {
         let service = CohereService(
             pythonPath: "/fake/python",
             backendScriptURL: URL(fileURLWithPath: "/fake/cohere_transcribe.py"),
@@ -39,10 +36,10 @@ final class CohereServiceTests: XCTestCase {
         )
         let args = service.arguments(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
 
-        XCTAssertEqual(args, ["/fake/cohere_transcribe.py", "/tmp/audio.wav", "--language", "it"])
+        #expect(args == ["/fake/cohere_transcribe.py", "/tmp/audio.wav", "--language", "it"])
     }
 
-    func testAutoLanguageFallsBackToItalian() {
+    @Test func autoLanguageFallsBackToItalian() {
         let service = CohereService(
             pythonPath: "/fake/python",
             backendScriptURL: URL(fileURLWithPath: "/fake/cohere_transcribe.py"),
@@ -50,29 +47,25 @@ final class CohereServiceTests: XCTestCase {
         )
         let args = service.arguments(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
 
-        XCTAssertEqual(args, ["/fake/cohere_transcribe.py", "/tmp/audio.wav", "--language", "it"])
+        #expect(args == ["/fake/cohere_transcribe.py", "/tmp/audio.wav", "--language", "it"])
     }
 
-    func testTranscribeThrowsBackendNotFound() async {
+    @Test func transcribeThrowsBackendNotFound() async {
         let service = CohereService(
             pythonPath: "/bin/bash",
             backendScriptURL: URL(fileURLWithPath: "/nonexistent/cohere_transcribe.py")
         )
-        do {
-            _ = try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
-            XCTFail("Should have thrown")
-        } catch let error as CohereError {
-            if case let .backendNotFound(path) = error {
-                XCTAssertEqual(path, "/nonexistent/cohere_transcribe.py")
-            } else {
-                XCTFail("Expected backendNotFound, got \(error)")
-            }
-        } catch {
-            XCTFail("Unexpected error type: \(error)")
+        let error = await #expect(throws: CohereError.self) {
+            try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
         }
+        guard case let .backendNotFound(path) = error else {
+            Issue.record("Expected backendNotFound, got \(String(describing: error))")
+            return
+        }
+        #expect(path == "/nonexistent/cohere_transcribe.py")
     }
 
-    func testTranscribeThrowsPythonNotFound() async throws {
+    @Test func transcribeThrowsPythonNotFound() async throws {
         let scriptURL = try makeBackendScript(
             """
             #!/usr/bin/env bash
@@ -86,19 +79,17 @@ final class CohereServiceTests: XCTestCase {
             backendScriptURL: scriptURL
         )
 
-        do {
-            _ = try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
-            XCTFail("Should have thrown")
-        } catch let error as CohereError {
-            if case let .pythonNotFound(path) = error {
-                XCTAssertEqual(path, "/nonexistent/python")
-            } else {
-                XCTFail("Expected pythonNotFound, got \(error)")
-            }
+        let error = await #expect(throws: CohereError.self) {
+            try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
         }
+        guard case let .pythonNotFound(path) = error else {
+            Issue.record("Expected pythonNotFound, got \(String(describing: error))")
+            return
+        }
+        #expect(path == "/nonexistent/python")
     }
 
-    func testTranscribeReturnsStdoutFromBackend() async throws {
+    @Test func transcribeReturnsStdoutFromBackend() async throws {
         let scriptURL = try makeBackendScript(
             """
             #!/usr/bin/env bash
@@ -115,10 +106,10 @@ final class CohereServiceTests: XCTestCase {
         )
         let text = try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
 
-        XCTAssertEqual(text, "ciao dal modello")
+        #expect(text == "ciao dal modello")
     }
 
-    func testTranscribeReportsBackendStderrOnFailure() async throws {
+    @Test func transcribeReportsBackendStderrOnFailure() async throws {
         let scriptURL = try makeBackendScript(
             """
             #!/usr/bin/env bash
@@ -135,27 +126,16 @@ final class CohereServiceTests: XCTestCase {
             timeoutSeconds: 5
         )
 
-        do {
-            _ = try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
-            XCTFail("Should have thrown")
-        } catch let error as CohereError {
-            XCTAssertEqual(error.errorDescription, "Cohere transcription failed: boom")
+        let error = await #expect(throws: CohereError.self) {
+            try await service.transcribe(audioURL: URL(fileURLWithPath: "/tmp/audio.wav"))
         }
+        #expect(error?.errorDescription == "Cohere transcription failed: boom")
     }
 
-    func testCohereErrorDescriptions() {
-        XCTAssertEqual(
-            CohereError.backendNotFound("/a").errorDescription,
-            "Cohere backend not found in WhisperNotes: /a"
-        )
-        XCTAssertEqual(
-            CohereError.pythonNotFound("/python").errorDescription,
-            "Python executable not found at: /python"
-        )
-        XCTAssertEqual(
-            CohereError.processFailed("oops").errorDescription,
-            "Cohere transcription failed: oops"
-        )
+    @Test func cohereErrorDescriptions() {
+        #expect(CohereError.backendNotFound("/a").errorDescription == "Cohere backend not found in WhisperNotes: /a")
+        #expect(CohereError.pythonNotFound("/python").errorDescription == "Python executable not found at: /python")
+        #expect(CohereError.processFailed("oops").errorDescription == "Cohere transcription failed: oops")
     }
 
     private func makeBackendScript(_ script: String) throws -> URL {

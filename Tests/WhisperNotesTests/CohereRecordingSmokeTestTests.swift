@@ -1,25 +1,25 @@
-import XCTest
+import Testing
 @testable import WhisperNotesLib
 
-final class CohereRecordingSmokeTestTests: XCTestCase {
+struct CohereRecordingSmokeTestTests {
     private let phrase = "Questa e' una prova di registrazione con il motore Cohere in WhisperNotes."
 
-    func testTranscriptionOfThePhraseMatches() {
-        XCTAssertTrue(CohereRecordingSmokeTest.transcription(
+    @Test func transcriptionOfThePhraseMatches() {
+        #expect(CohereRecordingSmokeTest.transcription(
             "Questa è una prova di registrazione con il motore Cohere in Whisper Notes.",
             matches: phrase
         ))
     }
 
-    func testUnrelatedTextDoesNotMatch() {
+    @Test func unrelatedTextDoesNotMatch() {
         // Cohere invented this from a silent recording.
-        XCTAssertFalse(CohereRecordingSmokeTest.transcription(
+        #expect(!CohereRecordingSmokeTest.transcription(
             "Che era costato tanti sforzi. La situazione interna a livello politico è la migliore dal 2011.",
             matches: phrase
         ))
     }
 
-    func testEmptyTranscriptionDoesNotMatch() {
-        XCTAssertFalse(CohereRecordingSmokeTest.transcription("", matches: phrase))
+    @Test func emptyTranscriptionDoesNotMatch() {
+        #expect(!CohereRecordingSmokeTest.transcription("", matches: phrase))
     }
 }

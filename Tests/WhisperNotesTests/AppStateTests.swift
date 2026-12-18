@@ -1,261 +1,256 @@
-import XCTest
+import Foundation
+import Testing
 @testable import WhisperNotesLib
 
+/// Swift Testing creates one instance per test, so init/deinit are the per-test setUp/tearDown.
 @MainActor
-final class AppStateTests: XCTestCase {
-    var dbPath: String!
-    var tempDir: URL!
-    var appState: AppState!
+final class AppStateTests {
+    let dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
+    let tempDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("whisper-test-\(UUID().uuidString)")
+    let appState: AppState
 
-    override func setUp() {
-        super.setUp()
-        dbPath = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
-        tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("whisper-test-\(UUID().uuidString)")
-        let db = Database(path: dbPath)
-        let mdSync = MarkdownSync(baseURL: tempDir)
-        appState = AppState(db: db, mdSync: mdSync)
+    init() {
+        appState = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir))
     }
 
-    override func tearDown() {
-        appState = nil
+    deinit {
         try? FileManager.default.removeItem(atPath: dbPath)
         try? FileManager.default.removeItem(at: tempDir)
-        super.tearDown()
     }
 
     // MARK: - Initial state
 
-    func testInitialStateIsEmpty() {
-        XCTAssertTrue(appState.transcriptions.isEmpty)
-        XCTAssertTrue(appState.folders.isEmpty)
-        XCTAssertTrue(appState.tags.isEmpty)
-        XCTAssertFalse(appState.showRecording)
-        XCTAssertFalse(appState.isTranscribing)
-        XCTAssertEqual(appState.sidebarSelection, .all)
-        XCTAssertNil(appState.selectedTranscription)
+    @Test func initialStateIsEmpty() {
+        #expect(appState.transcriptions.isEmpty)
+        #expect(appState.folders.isEmpty)
+        #expect(appState.tags.isEmpty)
+        #expect(!appState.showRecording)
+        #expect(!appState.isTranscribing)
+        #expect(appState.sidebarSelection == .all)
+        #expect(appState.selectedTranscription == nil)
     }
 
     // MARK: - Transcription CRUD
 
-    func testCreateTranscription() {
+    @Test func createTranscription() {
         appState.createTranscription(title: "Test", content: "Hello", folderId: nil, duration: 42, audioFilename: "a.wav")
-        XCTAssertEqual(appState.transcriptions.count, 1)
-        XCTAssertEqual(appState.transcriptions[0].title, "Test")
-        XCTAssertEqual(appState.transcriptions[0].content, "Hello")
-        XCTAssertEqual(appState.transcriptions[0].duration, 42, accuracy: 0.1)
-        XCTAssertEqual(appState.selectedTranscription?.title, "Test")
+        #expect(appState.transcriptions.count == 1)
+        #expect(appState.transcriptions[0].title == "Test")
+        #expect(appState.transcriptions[0].content == "Hello")
+        #expect(abs(appState.transcriptions[0].duration - 42) <= 0.1)
+        #expect(appState.selectedTranscription?.title == "Test")
     }
 
-    func testUpdateTranscription() {
+    @Test func updateTranscription() {
         appState.createTranscription(title: "Old", content: "", folderId: nil, duration: 0, audioFilename: nil)
         var t = appState.transcriptions[0]
         t.title = "New"
         t.content = "Updated content"
         appState.updateTranscription(t)
-        XCTAssertEqual(appState.transcriptions[0].title, "New")
-        XCTAssertEqual(appState.transcriptions[0].content, "Updated content")
+        #expect(appState.transcriptions[0].title == "New")
+        #expect(appState.transcriptions[0].content == "Updated content")
     }
 
-    func testDeleteTranscription() {
+    @Test func deleteTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
         appState.selectedTranscription = t
         appState.deleteTranscription(t)
-        XCTAssertTrue(appState.transcriptions.isEmpty)
-        XCTAssertNil(appState.selectedTranscription)
+        #expect(appState.transcriptions.isEmpty)
+        #expect(appState.selectedTranscription == nil)
     }
 
-    func testToggleFavorite() {
+    @Test func toggleFavorite() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
-        XCTAssertFalse(t.isFavorite)
+        #expect(!t.isFavorite)
         appState.toggleFavorite(t)
-        XCTAssertTrue(appState.transcriptions[0].isFavorite)
+        #expect(appState.transcriptions[0].isFavorite)
         appState.toggleFavorite(appState.transcriptions[0])
-        XCTAssertFalse(appState.transcriptions[0].isFavorite)
+        #expect(!appState.transcriptions[0].isFavorite)
     }
 
     // MARK: - Filtered transcriptions
 
-    func testFilteredTranscriptionsAll() {
+    @Test func filteredTranscriptionsAll() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "B", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.sidebarSelection = .all
-        XCTAssertEqual(appState.filteredTranscriptions.count, 2)
+        #expect(appState.filteredTranscriptions.count == 2)
     }
 
-    func testFilteredTranscriptionsFavorites() {
+    @Test func filteredTranscriptionsFavorites() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "B", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.toggleFavorite(appState.transcriptions[0])
         appState.sidebarSelection = .favorites
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
+        #expect(appState.filteredTranscriptions.count == 1)
     }
 
-    func testFilteredTranscriptionsRecent() {
+    @Test func filteredTranscriptionsRecent() {
         appState.createTranscription(title: "Recent", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.sidebarSelection = .recent
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
+        #expect(appState.filteredTranscriptions.count == 1)
     }
 
-    func testFilteredTranscriptionsByFolder() throws {
+    @Test func filteredTranscriptionsByFolder() throws {
         appState.createFolder(name: "Work")
-        let folderId = try XCTUnwrap(appState.folders.first?.id)
+        let folderId = try #require(appState.folders.first?.id)
         appState.createTranscription(title: "InFolder", content: "", folderId: folderId, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "NoFolder", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.sidebarSelection = .folder(folderId)
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
-        XCTAssertEqual(appState.filteredTranscriptions[0].title, "InFolder")
+        #expect(appState.filteredTranscriptions.count == 1)
+        #expect(appState.filteredTranscriptions[0].title == "InFolder")
     }
 
-    func testFilteredTranscriptionsUncategorized() throws {
+    @Test func filteredTranscriptionsUncategorized() throws {
         appState.createFolder(name: "Work")
-        let folderId = try XCTUnwrap(appState.folders.first?.id)
+        let folderId = try #require(appState.folders.first?.id)
         appState.createTranscription(title: "InFolder", content: "", folderId: folderId, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "NoFolder", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.sidebarSelection = .folder(SidebarSelection.uncategorizedFolderID)
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
-        XCTAssertEqual(appState.filteredTranscriptions[0].title, "NoFolder")
+        #expect(appState.filteredTranscriptions.count == 1)
+        #expect(appState.filteredTranscriptions[0].title == "NoFolder")
     }
 
-    func testFilteredTranscriptionsByTag() throws {
+    @Test func filteredTranscriptionsByTag() throws {
         appState.createTag(name: "Important", color: "#FF453A")
-        let tag = try XCTUnwrap(appState.tags.first)
+        let tag = try #require(appState.tags.first)
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "B", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.addTag(tag, to: appState.transcriptions[0])
         appState.sidebarSelection = .tag(tag.id)
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
+        #expect(appState.filteredTranscriptions.count == 1)
     }
 
-    func testFilteredTranscriptionsSearch() {
+    @Test func filteredTranscriptionsSearch() {
         appState.createTranscription(title: "Meeting Notes", content: "budget discussion", folderId: nil, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "Shopping List", content: "milk", folderId: nil, duration: 0, audioFilename: nil)
         appState.searchText = "budget"
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
-        XCTAssertEqual(appState.filteredTranscriptions[0].title, "Meeting Notes")
+        #expect(appState.filteredTranscriptions.count == 1)
+        #expect(appState.filteredTranscriptions[0].title == "Meeting Notes")
     }
 
-    func testSearchIsCaseInsensitive() {
+    @Test func searchIsCaseInsensitive() {
         appState.createTranscription(title: "HELLO World", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.searchText = "hello"
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
+        #expect(appState.filteredTranscriptions.count == 1)
     }
 
-    func testSearchMatchesContent() {
+    @Test func searchMatchesContent() {
         appState.createTranscription(title: "Note", content: "secret keyword here", folderId: nil, duration: 0, audioFilename: nil)
         appState.searchText = "keyword"
-        XCTAssertEqual(appState.filteredTranscriptions.count, 1)
+        #expect(appState.filteredTranscriptions.count == 1)
     }
 
     // MARK: - Folder CRUD
 
-    func testCreateFolder() {
+    @Test func createFolder() {
         appState.createFolder(name: "Work")
-        XCTAssertEqual(appState.folders.count, 1)
-        XCTAssertEqual(appState.folders[0].name, "Work")
+        #expect(appState.folders.count == 1)
+        #expect(appState.folders[0].name == "Work")
     }
 
-    func testCreateFolderReturnsFolder() {
+    @Test func createFolderReturnsFolder() {
         let folder = appState.createFolder(name: "Projects")
-        XCTAssertEqual(folder.name, "Projects")
-        XCTAssertEqual(appState.folders.first(where: { $0.id == folder.id })?.name, "Projects")
+        #expect(folder.name == "Projects")
+        #expect(appState.folders.first(where: { $0.id == folder.id })?.name == "Projects")
     }
 
-    func testRenameFolder() {
+    @Test func renameFolder() {
         appState.createFolder(name: "Old")
         let folder = appState.folders[0]
         appState.renameFolder(folder, to: "New")
-        XCTAssertEqual(appState.folders[0].name, "New")
+        #expect(appState.folders[0].name == "New")
     }
 
-    func testDeleteFolder() {
+    @Test func deleteFolder() {
         appState.createFolder(name: "ToDelete")
         let folder = appState.folders[0]
         appState.sidebarSelection = .folder(folder.id)
         appState.deleteFolder(folder)
-        XCTAssertTrue(appState.folders.isEmpty)
-        XCTAssertEqual(appState.sidebarSelection, .all)
+        #expect(appState.folders.isEmpty)
+        #expect(appState.sidebarSelection == .all)
     }
 
     // MARK: - Tag CRUD
 
-    func testCreateTag() {
+    @Test func createTag() {
         appState.createTag(name: "Work", color: "#FF453A")
-        XCTAssertEqual(appState.tags.count, 1)
-        XCTAssertEqual(appState.tags[0].name, "Work")
+        #expect(appState.tags.count == 1)
+        #expect(appState.tags[0].name == "Work")
     }
 
-    func testDeleteTag() {
+    @Test func deleteTag() {
         appState.createTag(name: "ToDelete", color: "#FF453A")
         let tag = appState.tags[0]
         appState.sidebarSelection = .tag(tag.id)
         appState.deleteTag(tag)
-        XCTAssertTrue(appState.tags.isEmpty)
-        XCTAssertEqual(appState.sidebarSelection, .all)
+        #expect(appState.tags.isEmpty)
+        #expect(appState.sidebarSelection == .all)
     }
 
-    func testAddTagToTranscription() throws {
+    @Test func addTagToTranscription() throws {
         appState.createTag(name: "T", color: "#FF453A")
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let tag = appState.tags[0]
         let t = appState.transcriptions[0]
         appState.addTag(tag, to: t)
-        let updated = try XCTUnwrap(appState.transcriptions.first { $0.id == t.id })
-        XCTAssertEqual(updated.tags.count, 1)
-        XCTAssertEqual(updated.tags[0].name, "T")
+        let updated = try #require(appState.transcriptions.first { $0.id == t.id })
+        #expect(updated.tags.count == 1)
+        #expect(updated.tags[0].name == "T")
     }
 
-    func testRemoveTagFromTranscription() throws {
+    @Test func removeTagFromTranscription() throws {
         appState.createTag(name: "T", color: "#FF453A")
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let tag = appState.tags[0]
         appState.addTag(tag, to: appState.transcriptions[0])
-        let updated = try XCTUnwrap(appState.transcriptions.first { $0.id == appState.transcriptions[0].id })
+        let updated = try #require(appState.transcriptions.first { $0.id == appState.transcriptions[0].id })
         appState.removeTag(tag, from: updated)
         let result = appState.transcriptions[0]
-        XCTAssertTrue(result.tags.isEmpty)
+        #expect(result.tags.isEmpty)
     }
 
-    func testAddDuplicateTagDoesNothing() throws {
+    @Test func addDuplicateTagDoesNothing() throws {
         appState.createTag(name: "T", color: "#FF453A")
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let tag = appState.tags[0]
         appState.addTag(tag, to: appState.transcriptions[0])
-        let updated = try XCTUnwrap(appState.transcriptions.first { $0.id == appState.transcriptions[0].id })
+        let updated = try #require(appState.transcriptions.first { $0.id == appState.transcriptions[0].id })
         appState.addTag(tag, to: updated)
         let result = appState.transcriptions[0]
-        XCTAssertEqual(result.tags.count, 1)
+        #expect(result.tags.count == 1)
     }
 
     // MARK: - Helpers
 
-    func testFolderNameForId() {
+    @Test func folderNameForId() {
         appState.createFolder(name: "Work")
         let folderId = appState.folders[0].id
-        XCTAssertEqual(appState.folderName(for: folderId), "Work")
-        XCTAssertNil(appState.folderName(for: nil))
-        XCTAssertNil(appState.folderName(for: UUID()))
+        #expect(appState.folderName(for: folderId) == "Work")
+        #expect(appState.folderName(for: nil) == nil)
+        #expect(appState.folderName(for: UUID()) == nil)
     }
 
     // MARK: - Language
 
-    func testDefaultLanguageIsAuto() {
-        XCTAssertEqual(appState.language, "auto")
+    @Test func defaultLanguageIsAuto() {
+        #expect(appState.language == "auto")
     }
 
-    func testLanguageCanBeChanged() {
+    @Test func languageCanBeChanged() {
         appState.language = "en"
-        XCTAssertEqual(appState.language, "en")
+        #expect(appState.language == "en")
     }
 
-    func testHasCompletedSetupDefaultsToTrue() {
+    @Test func hasCompletedSetupDefaultsToTrue() {
         // Test init sets hasCompletedSetup = true to skip setup in tests
-        XCTAssertTrue(appState.hasCompletedSetup)
+        #expect(appState.hasCompletedSetup)
     }
 
-    func testHasCompletedSetupCanBeOverridden() {
+    @Test func hasCompletedSetupCanBeOverridden() {
         let tmpDb = NSTemporaryDirectory() + "test-\(UUID().uuidString).db"
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString)")
         defer {
@@ -265,120 +260,120 @@ final class AppStateTests: XCTestCase {
         let db = Database(path: tmpDb)
         let mdSync = MarkdownSync(baseURL: tmpDir)
         let state = AppState(db: db, mdSync: mdSync, hasCompletedSetup: false)
-        XCTAssertFalse(state.hasCompletedSetup)
+        #expect(!state.hasCompletedSetup)
     }
 
     // MARK: - Markdown sync integration
 
-    func testCreateTranscriptionWritesMarkdown() {
+    @Test func createTranscriptionWritesMarkdown() {
         appState.createTranscription(title: "MarkdownTest", content: "Hello", folderId: nil, duration: 0, audioFilename: nil)
         let fileURL = tempDir.appendingPathComponent("MarkdownTest.md")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
+        #expect(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
-    func testDeleteTranscriptionRemovesMarkdown() {
+    @Test func deleteTranscriptionRemovesMarkdown() {
         appState.createTranscription(title: "ToDelete", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
         appState.deleteTranscription(t)
         let fileURL = tempDir.appendingPathComponent("ToDelete.md")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
+        #expect(!FileManager.default.fileExists(atPath: fileURL.path))
     }
 
     // MARK: - createTag returns Tag
 
-    func testCreateTagReturnsTag() {
+    @Test func createTagReturnsTag() {
         let tag = appState.createTag(name: "Returned", color: "#FF453A")
-        XCTAssertEqual(tag.name, "Returned")
-        XCTAssertEqual(tag.color, "#FF453A")
-        XCTAssertEqual(appState.tags.count, 1)
-        XCTAssertEqual(appState.tags[0].id, tag.id)
+        #expect(tag.name == "Returned")
+        #expect(tag.color == "#FF453A")
+        #expect(appState.tags.count == 1)
+        #expect(appState.tags[0].id == tag.id)
     }
 
     // MARK: - Input validation
 
-    func testCreateFolderTrimsWhitespace() {
+    @Test func createFolderTrimsWhitespace() {
         let folder = appState.createFolder(name: "  Spaces  ")
-        XCTAssertEqual(folder.name, "Spaces")
+        #expect(folder.name == "Spaces")
     }
 
-    func testCreateFolderEmptyNameUsesDefault() {
+    @Test func createFolderEmptyNameUsesDefault() {
         let folder = appState.createFolder(name: "   ")
-        XCTAssertEqual(folder.name, "New Folder")
+        #expect(folder.name == "New Folder")
     }
 
-    func testCreateFolderTruncatesLongName() {
+    @Test func createFolderTruncatesLongName() {
         let longName = String(repeating: "A", count: 300)
         let folder = appState.createFolder(name: longName)
-        XCTAssertEqual(folder.name.count, 200)
+        #expect(folder.name.count == 200)
     }
 
-    func testRenameFolderRejectsEmptyName() {
+    @Test func renameFolderRejectsEmptyName() {
         appState.createFolder(name: "Original")
         let folder = appState.folders[0]
         appState.renameFolder(folder, to: "   ")
-        XCTAssertEqual(appState.folders[0].name, "Original")
+        #expect(appState.folders[0].name == "Original")
     }
 
-    func testCreateTagTrimsWhitespace() {
+    @Test func createTagTrimsWhitespace() {
         let tag = appState.createTag(name: "  Spaces  ", color: "#FF453A")
-        XCTAssertEqual(tag.name, "Spaces")
+        #expect(tag.name == "Spaces")
     }
 
-    func testCreateTagTruncatesLongName() {
+    @Test func createTagTruncatesLongName() {
         let longName = String(repeating: "B", count: 100)
         let tag = appState.createTag(name: longName, color: "#FF453A")
-        XCTAssertEqual(tag.name.count, 50)
+        #expect(tag.name.count == 50)
     }
 
     // MARK: - Drag and drop
 
-    func testHandleDropMovesTranscription() throws {
+    @Test func handleDropMovesTranscription() throws {
         appState.createFolder(name: "Target")
-        let folderId = try XCTUnwrap(appState.folders.first?.id)
+        let folderId = try #require(appState.folders.first?.id)
         appState.createTranscription(title: "Drag Me", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
         let result = appState.handleDrop(uuidStrings: [t.id.uuidString], targetFolderId: folderId)
-        XCTAssertTrue(result)
-        XCTAssertEqual(appState.transcriptions[0].folderId, folderId)
+        #expect(result)
+        #expect(appState.transcriptions[0].folderId == folderId)
     }
 
-    func testHandleDropWithInvalidUUID() {
+    @Test func handleDropWithInvalidUUID() {
         let result = appState.handleDrop(uuidStrings: ["not-a-uuid"], targetFolderId: nil)
-        XCTAssertTrue(result) // Returns true because array isn't empty, even if no match
+        #expect(result) // Returns true because array isn't empty, even if no match
     }
 
-    func testHandleDropWithEmptyArray() {
+    @Test func handleDropWithEmptyArray() {
         let result = appState.handleDrop(uuidStrings: [], targetFolderId: nil)
-        XCTAssertFalse(result)
+        #expect(!result)
     }
 
     // MARK: - Delete selected item
 
-    func testDeleteSelectedItemDeletesTranscription() {
+    @Test func deleteSelectedItemDeletesTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.selectedTranscription = appState.transcriptions[0]
         appState.deleteSelectedItem()
-        XCTAssertNotNil(appState.transcriptionToDelete)
-        XCTAssertNil(appState.folderToDelete)
+        #expect(appState.transcriptionToDelete != nil)
+        #expect(appState.folderToDelete == nil)
     }
 
-    func testDeleteSelectedItemDeletesFolder() {
+    @Test func deleteSelectedItemDeletesFolder() {
         appState.createFolder(name: "F")
         let folder = appState.folders[0]
         appState.sidebarSelection = .folder(folder.id)
         appState.selectedTranscription = nil
         appState.deleteSelectedItem()
-        XCTAssertNotNil(appState.folderToDelete)
+        #expect(appState.folderToDelete != nil)
     }
 
-    func testToggleFavoriteSelectedWithNoSelection() {
+    @Test func toggleFavoriteSelectedWithNoSelection() {
         appState.selectedTranscription = nil
         appState.toggleFavoriteSelected() // Should not crash
     }
 
     // MARK: - Error message
 
-    func testErrorMessageInitiallyNil() {
-        XCTAssertNil(appState.errorMessage)
+    @Test func errorMessageInitiallyNil() {
+        #expect(appState.errorMessage == nil)
     }
 }
