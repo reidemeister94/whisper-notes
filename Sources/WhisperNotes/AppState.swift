@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -10,8 +11,31 @@ public final class AppState: ObservableObject {
 
     // Navigation
     @Published public var sidebarSelection: SidebarSelection? = .all
-    @Published public var selectedTranscriptionId: UUID?
+    @Published public var selectedTranscriptionId: UUID? {
+        didSet {
+            guard oldValue != selectedTranscriptionId else { return }
+            flushDraft()
+            loadDraft()
+        }
+    }
+
     @Published public var searchText = ""
+
+    /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
+    /// and at once when the selection changes or the app quits.
+    @Published var draftTitle = "" {
+        didSet { scheduleAutosave() }
+    }
+
+    @Published var draftContent = "" {
+        didSet { scheduleAutosave() }
+    }
+
+    /// The note as it was when loaded into the draft; the draft has edits when it differs from it.
+    private var draftBase: Transcription?
+    private(set) var autosaveTask: Task<Void, Never>?
+    var autosaveDelay: Duration = .seconds(3)
+    private var terminationObserver: AnyCancellable?
 
     // Recording
     @Published public var showRecording = false
@@ -50,6 +74,7 @@ public final class AppState: ObservableObject {
         migrateLanguageIfNeeded()
 
         reload()
+        flushDraftOnTermination()
     }
 
     init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true) {
@@ -59,12 +84,62 @@ public final class AppState: ObservableObject {
         language = "auto"
         self.hasCompletedSetup = hasCompletedSetup
         reload()
+        flushDraftOnTermination()
     }
 
     func reload() {
         transcriptions = db.fetchTranscriptions()
         folders = db.fetchFolders()
         tags = db.fetchTags()
+        // An unedited draft follows the stored note, so a later write (such as a transcription result) is not reverted.
+        if !hasUnsavedDraft {
+            loadDraft()
+        }
+    }
+
+    // MARK: - Draft
+
+    var hasUnsavedDraft: Bool {
+        guard let draftBase else { return false }
+        return draftTitle != draftBase.title || draftContent != draftBase.content
+    }
+
+    /// Writes only the edited title and content onto the current note, keeping newer favorite, tag and folder changes.
+    func flushDraft() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard hasUnsavedDraft, var note = transcriptions.first(where: { $0.id == draftBase?.id }) else { return }
+        note.title = draftTitle
+        note.content = draftContent
+        draftBase = nil
+        updateTranscription(note)
+    }
+
+    private func loadDraft() {
+        let note = selectedTranscription
+        draftBase = note
+        draftTitle = note?.title ?? ""
+        draftContent = note?.content ?? ""
+    }
+
+    private func scheduleAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard hasUnsavedDraft else { return }
+        autosaveTask = Task { [weak self, autosaveDelay] in
+            try? await Task.sleep(for: autosaveDelay)
+            guard !Task.isCancelled else { return }
+            self?.flushDraft()
+        }
+    }
+
+    private func flushDraftOnTermination() {
+        // Synchronous on the posting (main) thread: an async hop would run after the process is gone.
+        terminationObserver = NotificationCenter.default
+            .publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushDraft() }
+            }
     }
 
     func saveSettings() {
@@ -159,12 +234,14 @@ public final class AppState: ObservableObject {
     }
 
     func deleteTranscription(_ t: Transcription) {
-        let folderName = folders.first { $0.id == t.folderId }?.name
-        mdSync.delete(t, folderName: folderName)
-        db.deleteTranscription(t.id)
         if selectedTranscriptionId == t.id {
+            draftBase = nil // discard edits to a note being deleted
             selectedTranscriptionId = nil
         }
+        // The autosave may have renamed the note since `t` was captured.
+        let current = transcriptions.first { $0.id == t.id } ?? t
+        mdSync.delete(current, folderName: folderName(for: current.folderId))
+        db.deleteTranscription(t.id)
         reload()
     }
 

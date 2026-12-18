@@ -20,7 +20,7 @@ Cohere app integration is self-contained: the bundled backend script and setup s
 
 Language: `SupportedLanguage.all` is the 14 Cohere languages plus `"auto"`. Cohere does not detect the language; `CohereService` maps `"auto"` to Italian. A stored language outside the list falls back to `"auto"` at launch.
 
-Autosave: detail view debounces 3s after the last edit; the timer resets on each keystroke.
+Autosave: `AppState` owns the draft (title, content) of the selected note; it saves 3 s after the last edit, and at once on selection change, view disappear and app quit. A save writes only title and content onto the current note. Selection is by id (`selectedTranscriptionId`).
 
 Key files:
 | File | Role |

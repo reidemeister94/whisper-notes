@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 @testable import WhisperNotesLib
 
@@ -96,6 +96,85 @@ final class AppStateTests {
         #expect(appState.selectedTranscription?.tags.count == 1)
         appState.deleteTag(tag)
         #expect(appState.selectedTranscription?.tags.isEmpty == true)
+    }
+
+    // MARK: - Draft of the selected note
+
+    @Test func editsWaitForTheAutosaveDelay() {
+        appState.createTranscription(title: "A", content: "old", folderId: nil, duration: 0, audioFilename: nil)
+        appState.draftContent = "edited"
+        #expect(appState.hasUnsavedDraft)
+        #expect(appState.selectedTranscription?.content == "old")
+    }
+
+    @Test func pendingAutosaveKeepsNewerFavoriteTagAndFolder() async throws {
+        let tag = appState.createTag(name: "T", color: "#FF453A")
+        let folder = appState.createFolder(name: "F")
+        appState.createTranscription(title: "A", content: "old", folderId: nil, duration: 0, audioFilename: nil)
+        appState.autosaveDelay = .zero
+        appState.draftContent = "edited"
+
+        try appState.toggleFavorite(#require(appState.selectedTranscription))
+        try appState.addTag(tag, to: #require(appState.selectedTranscription))
+        try appState.moveTranscriptionToFolder(#require(appState.selectedTranscription), folderId: folder.id)
+        await appState.autosaveTask?.value
+
+        let saved = try #require(appState.db.fetchTranscriptions().first)
+        #expect(saved.content == "edited")
+        #expect(saved.isFavorite)
+        #expect(saved.tags.map(\.id) == [tag.id])
+        #expect(saved.folderId == folder.id)
+        #expect(!appState.hasUnsavedDraft)
+    }
+
+    @Test func switchingNoteSavesThePendingEdit() throws {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        let a = try #require(appState.selectedTranscriptionId)
+        appState.createTranscription(title: "B", content: "b", folderId: nil, duration: 0, audioFilename: nil)
+        let b = try #require(appState.selectedTranscriptionId)
+        appState.selectedTranscriptionId = a
+        appState.draftTitle = "A renamed"
+
+        appState.selectedTranscriptionId = b
+
+        #expect(appState.transcriptions.first { $0.id == a }?.title == "A renamed")
+        #expect(appState.selectedTranscriptionId == b)
+        #expect(appState.draftTitle == "B")
+        #expect(appState.draftContent == "b")
+        #expect(appState.autosaveTask == nil)
+    }
+
+    @Test func deselectingSavesThePendingEdit() {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.draftContent = "typed"
+        appState.selectedTranscriptionId = nil
+        #expect(appState.transcriptions[0].content == "typed")
+    }
+
+    @Test func appTerminationSavesThePendingEdit() {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.draftContent = "typed before quit"
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+        #expect(appState.db.fetchTranscriptions().first?.content == "typed before quit")
+    }
+
+    @Test func draftFollowsAnUpdateOfTheSelectedNoteWhenNotEdited() throws {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        var note = try #require(appState.selectedTranscription)
+        note.content = "transcribed later"
+        appState.updateTranscription(note)
+        #expect(appState.draftContent == "transcribed later")
+        appState.selectedTranscriptionId = nil
+        #expect(appState.transcriptions[0].content == "transcribed later")
+    }
+
+    @Test func deletingTheSelectedNoteWithAPendingRenameLeavesNoMarkdown() throws {
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.draftTitle = "Renamed"
+        try appState.deleteTranscription(#require(appState.selectedTranscription))
+        let files = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        #expect(files.filter { $0.hasSuffix(".md") }.isEmpty)
+        #expect(appState.transcriptions.isEmpty)
     }
 
     // MARK: - Filtered transcriptions
