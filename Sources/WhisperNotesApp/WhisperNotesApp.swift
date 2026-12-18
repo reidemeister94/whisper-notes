@@ -27,6 +27,8 @@ struct WhisperNotesApp: App {
             Task { @MainActor in
                 await Self.runSmokeTest(appState: initialAppState)
             }
+        } else {
+            initialAppState.activateQuickCapture()
         }
     }
 
@@ -46,7 +48,7 @@ struct WhisperNotesApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: QuickCaptureMenu.mainWindowID) {
             ContentView()
                 .environmentObject(appState)
                 .frame(minWidth: 800, minHeight: 500)
@@ -105,6 +107,15 @@ struct WhisperNotesApp: App {
 
         Settings {
             SettingsView()
+                .environmentObject(appState)
+        }
+
+        // A WindowGroup app keeps running when its last window closes, so the shortcut and this item stay available.
+        MenuBarExtra {
+            QuickCaptureMenu()
+                .environmentObject(appState)
+        } label: {
+            QuickCaptureMenuBarIcon()
                 .environmentObject(appState)
         }
     }

@@ -52,6 +52,10 @@ public final class AppState: ObservableObject {
 
     /// Recording
     @Published public var showRecording = false
+    /// Owns the one recorder, shared by the recording sheet, the global shortcut and the menu bar.
+    lazy var quickCapture = LiveQuickCapture(appState: self, defaults: defaults) { [db] in
+        AudioRecorder(directory: db.audioDirectory)
+    }
 
     // Transcription (see AppState+Transcription.swift). Per-note state is runtime only:
     // a note with audio and no text is, by definition, not transcribed.
