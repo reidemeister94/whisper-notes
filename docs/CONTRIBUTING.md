@@ -1,83 +1,152 @@
-# Contributing to WhisperNotes
+---
+type: guide
+description: How to set up, build and test WhisperNotes, and how to add code, a database migration or a new backend pin.
+---
 
-Thanks for your interest in contributing! Here's how to get started.
+# Contributing
 
-## Development Setup
+This guide takes you from a fresh clone to a commit that passes the hooks and CI. Read [ARCHITECTURE.md](ARCHITECTURE.md) first if you have not seen the code yet: it explains the processes, components and flows that this guide refers to.
 
-1. **Requirements:** macOS 14+, Xcode 16.3+ or the Command Line Tools (Swift 6.1+), Apple Silicon Mac, Homebrew
-2. **Clone the repo:**
+## Setup
+
+You need an Apple Silicon Mac with macOS 14 or later, Swift 6.1 or later, [Homebrew](https://brew.sh) and [uv](https://docs.astral.sh/uv/). Xcode is not required: the Command Line Tools are enough to build, test and lint.
+
+```bash
+xcode-select --install   # skip if Xcode or the Command Line Tools are installed
+brew install uv
+git clone https://github.com/reidemeister94/whisper-notes.git
+cd whisper-notes
+make setup-dev-env       # installs SwiftLint, SwiftFormat, pre-commit, commitizen and the git hooks
+make build
+make test
+```
+
+Run the Swift tools through `make` or through `Tools/dev-env`, never bare. With Xcode installed, `Tools/dev-env` changes nothing. With only the Command Line Tools it fixes two gaps. Recent SDKs declare SwiftUI's `@State` as a macro whose plugin ships only with Xcode, so it picks the newest installed SDK that can expand it. SwiftLint looks for `sourcekitdInProc` only inside Xcode, so it points SwiftLint at the copy in the Command Line Tools. To run a single test suite, for example:
+
+```bash
+Tools/dev-env swift test --filter DatabaseTests
+```
+
+To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your real data folders, described in the [README](../README.md#where-your-data-lives).
+
+## Make targets
+
+| Target | What it does |
+|---|---|
+| `make setup-dev-env` | Installs the tools with Homebrew and the pre-commit and commit-msg hooks |
+| `make build` | Debug build |
+| `make build-release` | Release build |
+| `make test` | Runs every Swift test; the benchmarks and the integration test skip themselves |
+| `make bench` | Runs the benchmarks on a release build |
+| `make lint` | SwiftLint in strict mode on `Sources/` and `Tests/`, as CI does |
+| `make lint-fix` | SwiftLint with automatic fixes |
+| `make format` | SwiftFormat on `Sources/` and `Tests/` |
+| `make app-bundle` | Builds `WhisperNotes.app` with `Tools/build-app`, signed ad hoc |
+| `make clean` | Removes `.build`, the app bundle and profiling files |
+| `make changelog`, `make bump` | Release housekeeping with commitizen |
+
+`Tools/build-app` copies `Packaging/Info.plist`, `Packaging/AppIcon.icns` and the `WhisperNotes_WhisperNotesLib.bundle` resource bundle into the app. It fails if the bundle lacks `CohereBackend/cohere_transcribe.py`, because an app without the backend script cannot transcribe.
+
+## Tests
+
+All Swift tests use Swift Testing: `import Testing`, `@Test`, `#expect` and `#require`. There is no XCTest. Swift Testing exports its own `Tag` type, so the test module declares `typealias Tag = WhisperNotesLib.Tag` in `ModelsTests.swift`.
+
+Each test builds its own world and shares nothing:
+
+- **Temporary folders.** `TemporaryDirectory` creates a unique folder under `$TMPDIR` and deletes it when the test ends. Put the test database and its notes folder inside it: `Database(path: temp.path("test.db"))` and `MarkdownSync(baseURL: temp.url.appendingPathComponent("notes"))`. A test never touches Application Support, `~/Documents/Whisper Notes` or `UserDefaults.standard`.
+- **App state.** `AppState(db:mdSync:)` takes the injected database and export folder. Its `defaults` argument is nil by default, which keeps settings in memory.
+- **The fake worker.** `FakeWorkers` provides a `WorkerLauncher` that starts in-memory workers. They answer like `cohere_transcribe.py --serve`, with no process and no model. Change `respond` to delay an answer, return an error or call `crash(code:)`. Pass it as `TranscriptionEngine(launcher: workers.launcher)`.
+- **A fake backend folder.** `TestBackend.make(in:stamp:)` lays out a script, a venv Python and `requirements.txt`, with a matching, stale or missing stamp. Use it to test readiness and setup.
+- **Audio.** `AudioFixtures` writes tones, encoded files and an interrupted recording on the fly. `Tests/Fixtures/tone-440hz-2s.mp3` is the one checked-in file.
+
+Two kinds of tests are opt-in, so `make test` stays fast and needs no model.
+
+The integration test drives the real worker and model. Build a separate venv for it, so the app's own venv is left alone:
+
+```bash
+WHISPER_NOTES_COHERE_HOME="$TMPDIR/wn-backend" bash Sources/WhisperNotes/Resources/CohereBackend/setup_cohere_backend.sh
+WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" Tools/dev-env swift test --filter TranscriptionEngineIntegrationTests
+```
+
+The benchmarks run with `make bench`, on generated data in a temporary folder. On a MacBook Pro M4 Pro with 5,000 notes, loading every note takes 11 ms, updating one note and reloading takes 12 ms, and a search takes 15 ms (medians, 2026-12-18). To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. Time each step with `Benchmark.measure` and print the rows with `Benchmark.report`. `PersistenceBenchmarks.swift` is a short example.
+
+### Backend tests
+
+The Python backend has its own tests and benchmark in `Tools/cohere-backend`, run with uv:
+
+```bash
+cd Tools/cohere-backend
+uv run pytest            # no model needed; the two integration tests skip themselves
+uv run ruff check .
+WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" uv run pytest tests/test_integration.py
+uv run python bench_transcribe.py --fixtures --json "$TMPDIR/bench.json"
+```
+
+The tests import `cohere_transcribe.py` straight from the app's resource folder. They turn off Python bytecode, because SwiftPM copies that folder whole into the app and a stray `__pycache__` would ship with it. The [backend README](../Sources/WhisperNotes/Resources/CohereBackend/README.md) describes what the benchmark reports.
+
+### The recording smoke test
+
+`--cohere-recording-smoke-test` checks the whole chain on a real Mac. Launched with that flag, the app records a phrase spoken by `say` through the speakers and the microphone, transcribes it with the real worker and checks the Markdown file. It works on a throwaway database, audio folder and notes folder, and must never assign a setting: it once replaced the owner's notes folder.
+
+```bash
+WhisperNotes.app/Contents/MacOS/WhisperNotes --cohere-recording-smoke-test
+```
+
+It prints `SMOKE_TEST_SUCCESS` and exits 0, or prints `SMOKE_TEST_FAILURE` with the reason and exits 1. `WHISPER_NOTES_SMOKE_TEST_PHRASE`, `WHISPER_NOTES_SMOKE_TEST_TITLE` and `WHISPER_NOTES_SMOKE_TEST_VOICE` change the phrase, the note title and the `say` voice.
+
+## Commits and CI
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: keep the draft when a transcription arrives`. The commitizen commit-msg hook rejects any other form. The pre-commit hooks then trim trailing whitespace, fix file endings, check YAML and merge markers, run SwiftLint in strict mode and run SwiftFormat. Run `make format` before you commit: the SwiftFormat hook fails a commit when it has to reformat a file. Never skip the hooks with `--no-verify`.
+
+CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull request to `main`. It runs `make lint`, `make build` and `make test`, so a change that passes those three locally passes CI. Please follow the [code of conduct](../.github/CODE_OF_CONDUCT.md).
+
+## Where new code goes
+
+| You add | Put it in |
+|---|---|
+| A view | Its own file in `Sources/WhisperNotes`, reading shared state from `AppState` through `@EnvironmentObject` |
+| App behavior or state | A new `AppState+<Feature>.swift` extension, not `AppState.swift` |
+| A table or a query | An extension at the end of `Database.swift`, because the SQL helpers are private there |
+| A menu command or shortcut | `Sources/WhisperNotesApp/WhisperNotesApp.swift`, calling a method on `AppState` |
+| Backend Python | `Sources/WhisperNotes/Resources/CohereBackend`, with its tests in `Tools/cohere-backend/tests` |
+| App bundle metadata | `Packaging/Info.plist` |
+| The reason behind a decision | A chronicle in `docs/chronicles`, listed in [ATLAS.md](ATLAS.md) |
+
+Two limits shape these rules. SwiftLint fails a file over 500 lines, and `AppState.swift` and `Database.swift` are already close to it. And there is one source of truth for the UI: do not add a parallel view model that copies notes out of `AppState`. Store a selected note's id, never a copy of the note, because a copy goes stale after the next reload.
+
+## How to add a database migration
+
+The schema version is SQLite's `PRAGMA user_version`, and `Database.migrations` holds one SQL script per version. Entry n upgrades a database from version n to version n + 1, inside one transaction with the version bump. To change the schema, append an entry. For example, to store each note's language as version 3:
+
+```swift
+static let migrations = [
+    """
+    CREATE TABLE IF NOT EXISTS folders ( ... );   // version 1, unchanged
+    """,
+    """
+    CREATE TABLE vocabulary ( ... );               // version 2, unchanged
+    """,
+    """
+    ALTER TABLE transcriptions ADD COLUMN language TEXT;
+    """,
+]
+```
+
+Never edit an entry that has shipped. Users' databases already ran it, so an edit only makes new databases differ from old ones. Then add a test that creates a database at the previous version with `executeRawSQL`, opens it with `Database(path:)` and checks the upgrade and `schemaVersion`. `DatabaseVocabularyTests` shows the pattern for version 2. A migration that fails stops the app at launch, so test it on a copy of a real database too.
+
+## How to change the backend pin
+
+The backend dependencies live in `Sources/WhisperNotes/Resources/CohereBackend`. `requirements.in` names the one direct dependency, `mlx-audio==0.6.12` today. `requirements.txt` pins every package that it pulls in.
+
+1. Change the version in `requirements.in`.
+2. Regenerate `requirements.txt` with the command written at the top of `requirements.in`, from that folder:
+
    ```bash
-   git clone https://github.com/silviopavanetto/whisper-notes.git
-   cd whisper-notes
-   ```
-3. **Set up dev environment** (installs SwiftLint, SwiftFormat, pre-commit hooks):
-   ```bash
-   make setup-dev-env
-   ```
-4. **Build:**
-   ```bash
-   make build
-   ```
-5. **Run tests:**
-   ```bash
-   make test
-   ```
-6. **Run the app bundle:**
-   ```bash
-   make app-bundle
-   open WhisperNotes.app
+   MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile requirements.in -o requirements.txt --python-version 3.12 --python-platform aarch64-apple-darwin
    ```
 
-## Code Style
+   The deployment target matters: without it, uv may pick wheels that need a newer macOS than the app's minimum, as `mlx` 0.33 does.
+3. Build a fresh venv in a temporary home and run the backend tests, the integration tests and the benchmark against it, as shown above. Compare the benchmark JSON with the previous run: the texts should match and the times should not get worse.
+4. Commit both files. The app compares the hash of the bundled `requirements.txt` with the stamp in each user's venv. After the update, every user sees "The transcription backend is out of date. Run Setup in Settings." until they run setup again.
 
-- **Linting**: SwiftLint checks are enforced via pre-commit hooks. Run manually with `make lint`.
-- **Formatting**: SwiftFormat runs automatically on commit. Run manually with `make format`.
-- **Commits**: Follow [Conventional Commits](https://www.conventionalcommits.org/) format (enforced by commitizen).
-- Follow standard Swift conventions and the existing code patterns
-- Use SwiftUI for all UI work
-- Keep `AppState` as the single source of truth — don't create additional ObservableObjects
-- Use raw SQLite3 API (no ORM) — match the existing `Database.swift` patterns
-- Keep transcription local-first; avoid user-managed background services unless there is no native or bundled alternative
-
-## Benchmarks
-
-`make bench` builds in release and runs the opt-in benchmark suites on generated temporary data (5,000 notes), printing a table of medians. `make test` skips them.
-To add one, write a `@Test` in a suite marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)` whose name ends in `Benchmarks`, time each step with `Benchmark.measure`, and print the rows with `Benchmark.report` (see `Tests/WhisperNotesTests/PersistenceBenchmarks.swift`).
-
-## Making Changes
-
-1. **Fork** the repo and create a feature branch from `main`
-2. **Keep changes focused** — one feature or fix per PR
-3. **Test manually** — build the app and verify your changes work end-to-end
-4. **Update docs** if your change affects build steps, configuration, or architecture
-
-## Pull Request Process
-
-1. Describe what your PR does and why
-2. Include steps to test the change manually
-3. Keep the diff small and reviewable
-4. Make sure `make build` succeeds with no warnings
-5. Make sure `make test` passes — CI runs automatically on every PR
-6. Make sure `make lint` passes (no SwiftLint violations)
-
-## Reporting Issues
-
-When filing an issue, include:
-- macOS version and Mac model (Intel or Apple Silicon)
-- Steps to reproduce
-- Expected vs actual behavior
-- Console output if relevant (`Console.app` > filter by "WhisperNotes")
-
-## Areas for Contribution
-
-Here are some areas where help is welcome:
-
-- **Intel Mac support** — currently builds for arm64 only
-- **Localization** — UI strings for additional languages beyond English
-- **Tests** — unit tests for `Database`, `MarkdownSync`, `CohereService`, and the smoke-test phrase check
-- **Audio playback** — playing back recorded audio from the detail view
-- **Import** — importing existing audio files for transcription
-
-## License
-
-By contributing, you agree that your contributions will be licensed under the MIT License.
+To change the model itself, change `DEFAULT_MODEL_ID` in `cohere_transcribe.py` and update the model facts in the README and the backend README.
