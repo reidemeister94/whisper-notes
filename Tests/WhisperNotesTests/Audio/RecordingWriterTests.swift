@@ -7,12 +7,12 @@ struct RecordingWriterTests {
     private static let frequency = 440.0
     private static let amplitude: Float = 0.5
 
+    private let temp: TemporaryDirectory
     private let directory: URL
 
     init() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("RecordingWriterTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        temp = try TemporaryDirectory()
+        directory = temp.url
     }
 
     // MARK: - Conversion
