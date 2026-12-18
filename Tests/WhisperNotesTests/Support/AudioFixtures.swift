@@ -7,6 +7,7 @@ enum AudioFixtures {
     static let mp3Tone = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
+        .deletingLastPathComponent()
         .appendingPathComponent("Fixtures/tone-440hz-2s.mp3")
 
     static func pcmSettings(sampleRate: Double, channels: Int, bigEndian: Bool = false) -> [String: Any] {
