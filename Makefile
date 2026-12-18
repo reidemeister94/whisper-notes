@@ -2,6 +2,8 @@
        fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
+# Sets SDKROOT/TOOLCHAIN_DIR when only the Command Line Tools are installed; a no-op with Xcode.
+DEV_ENV := scripts/dev-env
 
 # ─── Housekeeping ────────────────────────────────────────────────────
 
@@ -44,23 +46,23 @@ setup-dev-env: install-tools
 # ─── Build ───────────────────────────────────────────────────────────
 
 build:
-	swift build
+	$(DEV_ENV) swift build
 
 build-release:
-	swift build -c release
+	$(DEV_ENV) swift build -c release
 
 # ─── Test ────────────────────────────────────────────────────────────
 
 test:
-	swift test
+	$(DEV_ENV) swift test
 
 # ─── Lint & Format ───────────────────────────────────────────────────
 
 lint:
-	swiftlint lint --strict Sources/ Tests/
+	$(DEV_ENV) swiftlint lint --strict Sources/ Tests/
 
 lint-fix:
-	swiftlint lint --fix Sources/ Tests/
+	$(DEV_ENV) swiftlint lint --fix Sources/ Tests/
 
 format:
 	swiftformat Sources/ Tests/

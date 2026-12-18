@@ -9,7 +9,7 @@ APP_BUNDLE="${APP_NAME}.app"
 CONTENTS="${APP_BUNDLE}/Contents"
 
 echo "Building ${APP_NAME}..."
-swift build -c release 2>&1
+scripts/dev-env swift build -c release 2>&1
 
 # Verify binary was created
 if [ ! -f "${BUILD_DIR}/${APP_NAME}" ]; then

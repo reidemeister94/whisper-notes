@@ -1,0 +1,33 @@
+#!/bin/sh
+# Runs a command with the environment the Swift tools need on this Mac. With Xcode it changes nothing.
+# With only the Command Line Tools (CLT) it fixes two gaps, each detected by capability:
+# - Recent SDKs declare SwiftUI's @State as a macro whose plugin ships only with Xcode, so the build fails.
+#   If the default SDK cannot expand @State, use the newest installed SDK that can.
+# - SwiftLint (SourceKitten) looks for sourcekitdInProc only inside Xcode. If the selected developer
+#   directory holds it (the CLT layout), point SourceKitten at it.
+set -eu
+
+expands_state() { # $1: SDK path, or empty for the default SDK
+    printf 'import SwiftUI\nstruct P: View {\n@State var x = 0\nvar body: some View { EmptyView() }\n}\n' |
+        SDKROOT="$1" swiftc -typecheck - >/dev/null 2>&1
+}
+
+if [ -z "${SDKROOT:-}" ] && ! expands_state ""; then
+    sdks_dir=$(dirname "$(xcrun --show-sdk-path)")
+    for sdk in $(cd "$sdks_dir" && ls -d MacOSX*.sdk | sort -rV); do
+        # Skip aliases such as MacOSX.sdk: each points at a real SDK that is probed by its own name.
+        [ -L "$sdks_dir/$sdk" ] && continue
+        if expands_state "$sdks_dir/$sdk"; then
+            export SDKROOT="$sdks_dir/$sdk"
+            break
+        fi
+    done
+    [ -n "${SDKROOT:-}" ] || echo "dev-env: no SDK in $sdks_dir can expand SwiftUI @State; install Xcode." >&2
+fi
+
+developer_dir=$(xcode-select -p)
+if [ -z "${TOOLCHAIN_DIR:-}" ] && [ -d "$developer_dir/usr/lib/sourcekitdInProc.framework" ]; then
+    export TOOLCHAIN_DIR="$developer_dir"
+fi
+
+exec "$@"
