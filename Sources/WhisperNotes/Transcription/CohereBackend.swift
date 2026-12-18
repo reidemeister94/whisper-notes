@@ -17,10 +17,10 @@ enum BackendStatus: Equatable {
     var message: String {
         switch self {
         case .ready: "Ready to transcribe."
-        case .scriptMissing: "The transcription backend is missing from the app. Reinstall WhisperNotes."
-        case .notInstalled: "Transcription is not set up yet. Run Setup in Settings."
-        case .outdated: "The transcription backend is out of date. Run Setup in Settings."
-        case .settingUp: "Setting up the transcription backend. Transcription is available when setup finishes."
+        case .scriptMissing: "WhisperNotes is missing its speech components. Reinstall the app."
+        case .notInstalled: "The speech model is not installed yet. Download it in Settings."
+        case .outdated: "The speech model needs an update after the app update. Update it in Settings."
+        case .settingUp: "The speech model is being installed. Transcription works once it finishes."
         }
     }
 }

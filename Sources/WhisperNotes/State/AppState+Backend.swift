@@ -25,6 +25,10 @@ struct SetupRun: Equatable {
 }
 
 extension AppState {
+    var speechModelState: SpeechModelState {
+        SpeechModelState(status: backendStatus, run: setupRun)
+    }
+
     func refreshBackendStatus() {
         backendStatus = setupProcess == nil ? backend.status() : .settingUp
     }
@@ -33,7 +37,7 @@ extension AppState {
     func runBackendSetup(uvPath: String? = CohereBackend.uvPath()) {
         guard setupRun?.isRunning != true else { return }
         guard let uvPath else {
-            setupRun = SetupRun(lines: ["uv not found. Install it with: brew install uv, then run Setup again."], exitCode: 1)
+            setupRun = SetupRun(lines: ["uv not found: \(InstallFailure.uvInstallCommand)"], exitCode: 1)
             return
         }
         guard let script = backend.setupScriptURL else {
