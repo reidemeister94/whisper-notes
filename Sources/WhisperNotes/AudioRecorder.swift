@@ -6,6 +6,8 @@ final class AudioRecorder: ObservableObject {
     @Published var isRecording = false
     @Published var elapsedTime: TimeInterval = 0
     @Published var permissionDenied = false
+    /// Why the last recording could not start or had to stop, for display.
+    @Published private(set) var errorMessage: String?
 
     private var engine: AVAudioEngine?
     private var writer: RecordingWriter?
@@ -24,6 +26,7 @@ final class AudioRecorder: ObservableObject {
     }
 
     func startRecording() {
+        errorMessage = nil
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
             beginRecording()
@@ -49,11 +52,12 @@ final class AudioRecorder: ObservableObject {
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
 
+        // The writer validates the format first: installing a tap with a 0 Hz format (no input device) raises an exception.
         let writer: RecordingWriter
         do {
             writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: inputFormat)
         } catch {
-            print("Failed to create recording writer: \(error)")
+            errorMessage = "Could not start recording: \(error.localizedDescription)."
             return
         }
 
@@ -68,7 +72,10 @@ final class AudioRecorder: ObservableObject {
         do {
             try engine.start()
         } catch {
-            print("Audio engine start error: \(error)")
+            inputNode.removeTap(onBus: 0)
+            _ = writer.finish()
+            try? FileManager.default.removeItem(at: writer.url)
+            errorMessage = "Could not start the microphone: \(error.localizedDescription)."
             return
         }
 

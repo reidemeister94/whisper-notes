@@ -134,7 +134,7 @@ struct RecordingView: View {
                 .foregroundStyle(.red)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 8)
-            } else if let error = errorMessage {
+            } else if let error = recorder.errorMessage ?? errorMessage {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.red)
