@@ -4,11 +4,7 @@ import UniformTypeIdentifiers
 struct TranscriptionDetailView: View {
     let transcription: Transcription
     @EnvironmentObject var state: AppState
-    @State private var editTitle = ""
-    @State private var editContent = ""
-    @State private var editingId: UUID?
     @State private var showTagPicker = false
-    @State private var autosaveTask: Task<Void, Never>?
     @FocusState private var isContentFocused: Bool
 
     private static let dateFormatter: DateFormatter = {
@@ -22,10 +18,10 @@ struct TranscriptionDetailView: View {
         VStack(spacing: 0) {
             // Top bar: title + toolbar (SnippetsLab style)
             HStack(spacing: 0) {
-                TextField("Title", text: $editTitle)
+                TextField("Title", text: $state.draftTitle)
                     .font(.title2.bold())
                     .textFieldStyle(.plain)
-                    .onSubmit { save() }
+                    .onSubmit { state.flushDraft() }
 
                 Spacer(minLength: 16)
 
@@ -52,7 +48,7 @@ struct TranscriptionDetailView: View {
                     // Copy
                     ToolbarIconButton(icon: "doc.on.doc", help: "Copy to clipboard") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(editContent, forType: .string)
+                        NSPasteboard.general.setString(state.draftContent, forType: .string)
                     }
 
                     // Export
@@ -138,7 +134,7 @@ struct TranscriptionDetailView: View {
             Divider()
 
             // Content editor
-            TextEditor(text: $editContent)
+            TextEditor(text: $state.draftContent)
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 20)
@@ -155,8 +151,8 @@ struct TranscriptionDetailView: View {
 
                 Spacer()
 
-                if hasUnsavedChanges {
-                    Button("Save") { save() }
+                if state.hasUnsavedDraft {
+                    Button("Save") { state.flushDraft() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .keyboardShortcut("s", modifiers: .command)
@@ -167,65 +163,13 @@ struct TranscriptionDetailView: View {
             .padding(.vertical, 8)
             .background(.bar)
         }
-        .onAppear {
-            editingId = transcription.id
-            loadFields()
-        }
-        .onChange(of: transcription.id) { _, newId in
-            if let prevId = editingId, prevId != newId {
-                autoSavePrevious(prevId: prevId)
-            }
-            editingId = newId
-            loadFields()
-        }
-        .onChange(of: editTitle) { _, _ in scheduleAutosave() }
-        .onChange(of: editContent) { _, _ in scheduleAutosave() }
-        .onDisappear { autosaveTask?.cancel() }
+        .onDisappear { state.flushDraft() }
     }
 
     // MARK: - Helpers
 
-    private func loadFields() {
-        autosaveTask?.cancel()
-        editTitle = transcription.title
-        editContent = transcription.content
-    }
-
-    private func save() {
-        autosaveTask?.cancel()
-        var updated = transcription
-        updated.title = editTitle
-        updated.content = editContent
-        state.updateTranscription(updated)
-    }
-
-    private func autoSavePrevious(prevId: UUID) {
-        autosaveTask?.cancel()
-        guard let prev = state.transcriptions.first(where: { $0.id == prevId }) else { return }
-        if prev.title != editTitle || prev.content != editContent {
-            var updated = prev
-            updated.title = editTitle
-            updated.content = editContent
-            state.updateTranscription(updated)
-        }
-    }
-
-    private func scheduleAutosave() {
-        autosaveTask?.cancel()
-        guard hasUnsavedChanges else { return }
-        autosaveTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, hasUnsavedChanges else { return }
-            save()
-        }
-    }
-
-    private var hasUnsavedChanges: Bool {
-        editTitle != transcription.title || editContent != transcription.content
-    }
-
     private var wordCount: Int {
-        editContent.split(whereSeparator: { $0.isWhitespace }).count
+        state.draftContent.split(whereSeparator: { $0.isWhitespace }).count
     }
 
     private var durationString: String {
@@ -236,11 +180,11 @@ struct TranscriptionDetailView: View {
 
     private func exportMarkdown() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(transcription.title).md"
+        panel.nameFieldStringValue = "\(state.draftTitle).md"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.begin { response in
             if response == .OK, let url = panel.url {
-                let content = "# \(transcription.title)\n\n\(editContent)\n"
+                let content = "# \(state.draftTitle)\n\n\(state.draftContent)\n"
                 try? content.write(to: url, atomically: true, encoding: .utf8)
             }
         }

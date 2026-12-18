@@ -34,3 +34,4 @@ Recording UI:
 
 Settings UI:
 - Settings shows whether the bundled script and the venv Python exist, and the setup command with a Copy button.
+- Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `MarkdownSync` creates its folder and a typed path would create one per keystroke; a new folder receives every note.

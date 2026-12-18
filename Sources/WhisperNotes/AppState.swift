@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -8,10 +9,41 @@ public final class AppState: ObservableObject {
     @Published public var folders: [Folder] = []
     @Published public var tags: [Tag] = []
 
-    // Navigation
-    @Published public var sidebarSelection: SidebarSelection? = .all
-    @Published public var selectedTranscription: Transcription?
+    /// Navigation
+    @Published public var sidebarSelection: SidebarSelection? = .all {
+        didSet {
+            // A note the new list hides must not stay the target of Delete and Favorite.
+            if let note = selectedTranscription, !matchesSidebar(note) {
+                selectedTranscriptionId = nil
+            }
+        }
+    }
+
+    @Published public var selectedTranscriptionId: UUID? {
+        didSet {
+            guard oldValue != selectedTranscriptionId else { return }
+            flushDraft()
+            loadDraft()
+        }
+    }
+
     @Published public var searchText = ""
+
+    /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
+    /// and at once when the selection changes or the app quits.
+    @Published var draftTitle = "" {
+        didSet { scheduleAutosave() }
+    }
+
+    @Published var draftContent = "" {
+        didSet { scheduleAutosave() }
+    }
+
+    /// The note as it was when loaded into the draft; the draft has edits when it differs from it.
+    private var draftBase: Transcription?
+    private(set) var autosaveTask: Task<Void, Never>?
+    var autosaveDelay: Duration = .seconds(3)
+    private var terminationObserver: AnyCancellable?
 
     // Recording
     @Published public var showRecording = false
@@ -27,16 +59,29 @@ public final class AppState: ObservableObject {
     /// Search focus trigger (increment to focus; avoids reset race condition)
     @Published public var searchFocusTrigger = 0
 
-    // Common settings
-    @Published var notesPath: String
-    @Published public var language: String
+    // Settings: each change applies and persists at once.
+    @Published var notesPath: String {
+        didSet {
+            guard notesPath != oldValue else { return }
+            defaults?.set(notesPath, forKey: "notesPath")
+            moveMarkdownExport()
+        }
+    }
+
+    @Published public var language: String {
+        didSet { defaults?.set(language, forKey: "language") }
+    }
+
     @Published public var hasCompletedSetup: Bool
 
     let db: Database
     var mdSync: MarkdownSync
+    /// nil keeps settings in memory only (tests).
+    private let defaults: UserDefaults?
 
     public init() {
         let defaults = UserDefaults.standard
+        self.defaults = defaults
         language = defaults.string(forKey: "language") ?? "auto"
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
 
@@ -50,34 +95,86 @@ public final class AppState: ObservableObject {
         migrateLanguageIfNeeded()
 
         reload()
+        flushDraftOnTermination()
     }
 
-    init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true) {
+    init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true, defaults: UserDefaults? = nil) {
+        self.defaults = defaults
         self.db = db
         self.mdSync = mdSync
         notesPath = mdSync.baseURL.path
         language = "auto"
         self.hasCompletedSetup = hasCompletedSetup
         reload()
+        flushDraftOnTermination()
     }
 
     func reload() {
         transcriptions = db.fetchTranscriptions()
         folders = db.fetchFolders()
         tags = db.fetchTags()
+        // An unedited draft follows the stored note, so a later write (such as a transcription result) is not reverted.
+        if !hasUnsavedDraft {
+            loadDraft()
+        }
     }
 
-    func saveSettings() {
-        let defaults = UserDefaults.standard
-        defaults.set(notesPath, forKey: "notesPath")
-        defaults.set(language, forKey: "language")
+    // MARK: - Draft
+
+    var hasUnsavedDraft: Bool {
+        guard let draftBase else { return false }
+        return draftTitle != draftBase.title || draftContent != draftBase.content
+    }
+
+    /// Writes only the edited title and content onto the current note, keeping newer favorite, tag and folder changes.
+    func flushDraft() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard hasUnsavedDraft, var note = transcriptions.first(where: { $0.id == draftBase?.id }) else { return }
+        note.title = draftTitle
+        note.content = draftContent
+        draftBase = nil
+        updateTranscription(note)
+    }
+
+    private func loadDraft() {
+        let note = selectedTranscription
+        draftBase = note
+        draftTitle = note?.title ?? ""
+        draftContent = note?.content ?? ""
+    }
+
+    private func scheduleAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = nil
+        guard hasUnsavedDraft else { return }
+        autosaveTask = Task { [weak self, autosaveDelay] in
+            try? await Task.sleep(for: autosaveDelay)
+            guard !Task.isCancelled else { return }
+            self?.flushDraft()
+        }
+    }
+
+    private func flushDraftOnTermination() {
+        // Synchronous on the posting (main) thread: an async hop would run after the process is gone.
+        terminationObserver = NotificationCenter.default
+            .publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushDraft() }
+            }
+    }
+
+    /// The export is one-way, so the new folder gets every note now; the old folder's files stay where they are.
+    private func moveMarkdownExport() {
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notesPath))
+        for note in transcriptions {
+            mdSync.write(note, folderName: folderName(for: note.folderId))
+        }
     }
 
     public func completeSetup() {
-        UserDefaults.standard.set(true, forKey: "hasCompletedSetup")
+        defaults?.set(true, forKey: "hasCompletedSetup")
         hasCompletedSetup = true
-        saveSettings()
     }
 
     private func migrateLanguageIfNeeded() {
@@ -86,37 +183,39 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// Read from `transcriptions` so a reload never leaves a stale copy selected.
+    public var selectedTranscription: Transcription? {
+        transcriptions.first { $0.id == selectedTranscriptionId }
+    }
+
     // MARK: - Filtered transcriptions
 
     var filteredTranscriptions: [Transcription] {
-        var list = transcriptions
-
-        switch sidebarSelection {
-        case .all, nil:
-            break
-        case .favorites:
-            list = list.filter(\.isFavorite)
-        case .recent:
-            let cutoff = Date().addingTimeInterval(-7 * 86400)
-            list = list.filter { $0.createdAt >= cutoff }
-        case let .folder(id):
-            if id == SidebarSelection.uncategorizedFolderID {
-                list = list.filter { $0.folderId == nil }
-            } else {
-                list = list.filter { $0.folderId == id }
-            }
-        case let .tag(id):
-            list = list.filter { t in t.tags.contains { $0.id == id } }
-        }
+        var list = transcriptions.filter(matchesSidebar)
 
         if !searchText.isEmpty {
-            let q = searchText.lowercased()
+            // Ignores case and accents ("perche" finds "perché") without copying each note.
             list = list.filter {
-                $0.title.lowercased().contains(q) || $0.content.lowercased().contains(q)
+                $0.title.localizedStandardContains(searchText) || $0.content.localizedStandardContains(searchText)
             }
         }
 
         return list
+    }
+
+    private func matchesSidebar(_ t: Transcription) -> Bool {
+        switch sidebarSelection {
+        case .all, nil:
+            true
+        case .favorites:
+            t.isFavorite
+        case .recent:
+            t.createdAt >= Date().addingTimeInterval(-7 * 86400)
+        case let .folder(id):
+            t.folderId == (id == SidebarSelection.uncategorizedFolderID ? nil : id)
+        case let .tag(id):
+            t.tags.contains { $0.id == id }
+        }
     }
 
     // MARK: - Transcription CRUD
@@ -132,7 +231,7 @@ public final class AppState: ObservableObject {
         let folderName = folders.first { $0.id == folderId }?.name
         mdSync.write(t, folderName: folderName)
         reload()
-        selectedTranscription = transcriptions.first { $0.id == t.id }
+        selectedTranscriptionId = t.id
         if let folderId {
             sidebarSelection = .folder(folderId)
         }
@@ -151,16 +250,17 @@ public final class AppState: ObservableObject {
         mdSync.write(updated, folderName: newFolderName, previousTitle: oldTitle, previousFolderName: oldFolderName)
 
         reload()
-        selectedTranscription = transcriptions.first { $0.id == t.id }
     }
 
     func deleteTranscription(_ t: Transcription) {
-        let folderName = folders.first { $0.id == t.folderId }?.name
-        mdSync.delete(t, folderName: folderName)
-        db.deleteTranscription(t.id)
-        if selectedTranscription?.id == t.id {
-            selectedTranscription = nil
+        if selectedTranscriptionId == t.id {
+            draftBase = nil // discard edits to a note being deleted
+            selectedTranscriptionId = nil
         }
+        // The autosave may have renamed the note since `t` was captured.
+        let current = transcriptions.first { $0.id == t.id } ?? t
+        mdSync.delete(current, folderName: folderName(for: current.folderId))
+        db.deleteTranscription(t.id)
         reload()
     }
 

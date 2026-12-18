@@ -29,20 +29,6 @@ public struct Transcription: Identifiable, Hashable {
         self.updatedAt = updatedAt
         self.tags = tags
     }
-
-    /// Include updatedAt so SwiftUI detects content changes and re-renders
-    public static func == (lhs: Transcription, rhs: Transcription) -> Bool {
-        lhs.id == rhs.id
-            && lhs.title == rhs.title
-            && lhs.isFavorite == rhs.isFavorite
-            && lhs.folderId == rhs.folderId
-            && lhs.updatedAt == rhs.updatedAt
-            && lhs.tags == rhs.tags
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
 }
 
 public struct Folder: Identifiable, Hashable {

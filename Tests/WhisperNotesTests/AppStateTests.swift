@@ -55,7 +55,7 @@ final class AppStateTests {
     @Test func deleteTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         let t = appState.transcriptions[0]
-        appState.selectedTranscription = t
+        appState.selectedTranscriptionId = t.id
         appState.deleteTranscription(t)
         #expect(appState.transcriptions.isEmpty)
         #expect(appState.selectedTranscription == nil)
@@ -136,6 +136,15 @@ final class AppStateTests {
         appState.createTranscription(title: "HELLO World", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.searchText = "hello"
         #expect(appState.filteredTranscriptions.count == 1)
+    }
+
+    @Test func searchIgnoresAccentsAndCase() {
+        appState.createTranscription(title: "Domanda", content: "Perché no?", folderId: nil, duration: 0, audioFilename: nil)
+        appState.createTranscription(title: "Città", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        appState.searchText = "perche"
+        #expect(appState.filteredTranscriptions.map(\.title) == ["Domanda"])
+        appState.searchText = "CITTA"
+        #expect(appState.filteredTranscriptions.map(\.title) == ["Città"])
     }
 
     @Test func searchMatchesContent() {
@@ -245,6 +254,33 @@ final class AppStateTests {
         #expect(appState.language == "en")
     }
 
+    @Test func settingsPersistOnChange() throws {
+        let suite = "WhisperNotesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        state.language = "en"
+        state.completeSetup()
+        #expect(defaults.string(forKey: "language") == "en")
+        #expect(defaults.bool(forKey: "hasCompletedSetup"))
+    }
+
+    @Test func changingNotesFolderPersistsItAndWritesEveryNoteThere() throws {
+        let suite = "WhisperNotesTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let newDir = tempDir.appendingPathComponent("moved")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(db: Database(path: dbPath), mdSync: MarkdownSync(baseURL: tempDir), defaults: defaults)
+        state.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 0, audioFilename: nil)
+
+        state.notesPath = newDir.path
+
+        #expect(defaults.string(forKey: "notesPath") == newDir.path)
+        #expect(state.mdSync.baseURL.path == newDir.path)
+        let files = try FileManager.default.contentsOfDirectory(atPath: newDir.path)
+        #expect(files.filter { $0.hasSuffix(".md") }.count == 1)
+    }
+
     @Test func hasCompletedSetupDefaultsToTrue() {
         // Test init sets hasCompletedSetup = true to skip setup in tests
         #expect(appState.hasCompletedSetup)
@@ -351,7 +387,7 @@ final class AppStateTests {
 
     @Test func deleteSelectedItemDeletesTranscription() {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
-        appState.selectedTranscription = appState.transcriptions[0]
+        appState.selectedTranscriptionId = appState.transcriptions[0].id
         appState.deleteSelectedItem()
         #expect(appState.transcriptionToDelete != nil)
         #expect(appState.folderToDelete == nil)
@@ -361,13 +397,13 @@ final class AppStateTests {
         appState.createFolder(name: "F")
         let folder = appState.folders[0]
         appState.sidebarSelection = .folder(folder.id)
-        appState.selectedTranscription = nil
+        appState.selectedTranscriptionId = nil
         appState.deleteSelectedItem()
         #expect(appState.folderToDelete != nil)
     }
 
     @Test func toggleFavoriteSelectedWithNoSelection() {
-        appState.selectedTranscription = nil
+        appState.selectedTranscriptionId = nil
         appState.toggleFavoriteSelected() // Should not crash
     }
 

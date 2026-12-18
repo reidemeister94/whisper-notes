@@ -32,7 +32,7 @@ Native macOS app (Swift/SwiftUI): audio recording, local transcription, organiza
 - `AudioRecorder` uses an input-node tap + `AVAudioConverter` to 16kHz mono Float32 while writing 16-bit WAV; avoid mixer-based capture (it recorded silence).
 - `build.sh` must copy `WhisperNotes_WhisperNotesLib.bundle` into `WhisperNotes.app/Contents/Resources` and verify `CohereBackend/cohere_transcribe.py`.
 - The backend always runs Silero VAD before Cohere: without it Cohere invents fluent text from silence. `generate(vad=True)` is broken in MLX-Audio 0.6.9, so the script calls the Silero adapter with a NumPy array; keep `mlx-audio` pinned.
-- The smoke test (`--cohere-recording-smoke-test`) must never save settings: it once replaced the user's notes folder with a temp folder.
+- The smoke test (`--cohere-recording-smoke-test`) must never save settings: it once replaced the user's notes folder with a temp folder. Assigning `AppState.notesPath` or `language` persists at once, so it must not assign them.
 - Maps & deeper docs: `docs/ATLAS.md` (decisions + plans), `ARCHITECTURE.md` (diagrams, DB schema, component map), `CONTRIBUTING.md`.
 
 | Rule | Scope (paths:) | Topic |

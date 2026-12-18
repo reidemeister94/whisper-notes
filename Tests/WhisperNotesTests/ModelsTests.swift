@@ -9,7 +9,7 @@ struct ModelsTests {
 
     // MARK: - Transcription
 
-    @Test func transcriptionEquality() {
+    @Test func transcriptionInequalityOnContent() {
         let id = UUID()
         let now = Date()
         let t1 = Transcription(
@@ -17,12 +17,10 @@ struct ModelsTests {
             isFavorite: false, duration: 0, audioFilename: nil,
             createdAt: now, updatedAt: now, tags: []
         )
-        let t2 = Transcription(
-            id: id, title: "A", content: "different", folderId: nil,
-            isFavorite: false, duration: 0, audioFilename: nil,
-            createdAt: now, updatedAt: now, tags: []
-        )
-        // Equality checks id, title, isFavorite, folderId, updatedAt, tags — NOT content
+        var t2 = t1
+        t2.content = "different"
+        #expect(t1 != t2)
+        t2.content = "x"
         #expect(t1 == t2)
     }
 
@@ -40,22 +38,6 @@ struct ModelsTests {
             createdAt: now, updatedAt: now, tags: []
         )
         #expect(t1 != t2)
-    }
-
-    @Test func transcriptionHashUsesOnlyId() {
-        let id = UUID()
-        let now = Date()
-        let t1 = Transcription(
-            id: id, title: "A", content: "", folderId: nil,
-            isFavorite: false, duration: 0, audioFilename: nil,
-            createdAt: now, updatedAt: now, tags: []
-        )
-        let t2 = Transcription(
-            id: id, title: "B", content: "different", folderId: nil,
-            isFavorite: true, duration: 99, audioFilename: nil,
-            createdAt: now, updatedAt: now, tags: []
-        )
-        #expect(t1.hashValue == t2.hashValue)
     }
 
     @Test func transcriptionInequalityOnFavorite() {
