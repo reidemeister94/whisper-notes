@@ -244,9 +244,16 @@ struct RecordingView: View {
 
     /// Without a ready backend there is no preview, and the sheet records exactly as before.
     private func startPreview() {
-        guard state.backendStatus.isReady else { return }
-        let state = state
-        preview.start { url in try await state.transcribePreview(of: url, language: languageOverride) }
+        if state.backendStatus.isReady {
+            let state = state
+            preview.start { url in try await state.transcribePreview(of: url, language: languageOverride) }
+        }
+        attachPreview()
+    }
+
+    /// Quick capture gives each take a fresh recorder, so the preview attaches to the one about to record, and
+    /// to a take the global shortcut started before the sheet opened.
+    private func attachPreview() {
         recorder.onSegment = preview.add
     }
 
@@ -263,6 +270,7 @@ struct RecordingView: View {
             stopAndTranscribe()
         } else {
             commitPendingFolderCreation()
+            attachPreview()
             recorder.startRecording()
         }
     }
