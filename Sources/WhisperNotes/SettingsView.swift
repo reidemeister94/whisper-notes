@@ -21,6 +21,8 @@ public struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            VocabularySettingsView()
+
             Section("Storage") {
                 HStack {
                     // Chosen only with Browse: a typed path would apply at each keystroke and create folders on the way.
