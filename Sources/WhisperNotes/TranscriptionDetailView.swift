@@ -79,6 +79,11 @@ struct TranscriptionDetailView: View {
                             openInFinder()
                         }
 
+                        Button("Transcribe Again…") {
+                            state.transcriptionRequestNoteId = transcription.id
+                        }
+                        .disabled(transcription.audioFilename == nil || state.isTranscribing(transcription.id))
+
                         Divider()
 
                         Button("Delete", role: .destructive) {
@@ -133,6 +138,8 @@ struct TranscriptionDetailView: View {
 
             Divider()
 
+            TranscriptionStatusBanner(note: transcription)
+
             // Content editor
             TextEditor(text: $state.draftContent)
                 .font(.body)
@@ -140,6 +147,8 @@ struct TranscriptionDetailView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 .focused($isContentFocused)
+                // Read-only until the text arrives, so no typing can be overwritten by it.
+                .disabled(state.isTranscribing(transcription.id))
 
             Divider()
 

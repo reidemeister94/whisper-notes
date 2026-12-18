@@ -45,9 +45,24 @@ public final class AppState: ObservableObject {
     var autosaveDelay: Duration = .seconds(3)
     private var terminationObserver: AnyCancellable?
 
-    // Recording
+    /// Recording
     @Published public var showRecording = false
-    @Published var isTranscribing = false
+
+    // Transcription (see AppState+Transcription.swift). Per-note state is runtime only:
+    // a note with audio and no text is, by definition, not transcribed.
+    @Published var transcriptionStates: [UUID: NoteTranscriptionState] = [:]
+    @Published var isDownloadingModel = false
+    @Published var backendStatus: BackendStatus
+    @Published var setupRun: SetupRun?
+    /// The note whose Transcribe sheet is open.
+    @Published var transcriptionRequestNoteId: UUID?
+    @Published var transcriptStyle: TranscriptStyle {
+        didSet { defaults?.set(transcriptStyle.rawValue, forKey: "transcriptStyle") }
+    }
+
+    var backend: CohereBackend
+    let engine: TranscriptionEngine
+    var setupProcess: LineProcess?
 
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var transcriptionToDelete: Transcription?
@@ -90,6 +105,10 @@ public final class AppState: ObservableObject {
         notesPath = notes
         db = Database()
         mdSync = MarkdownSync(baseURL: URL(fileURLWithPath: notes))
+        transcriptStyle = TranscriptStyle(rawValue: defaults.string(forKey: "transcriptStyle") ?? "") ?? .clean
+        backend = .live()
+        backendStatus = backend.status()
+        engine = TranscriptionEngine(launcher: backend.makeLauncher())
 
         // A language saved for a removed engine may be one that Cohere does not support.
         migrateLanguageIfNeeded()
@@ -97,17 +116,31 @@ public final class AppState: ObservableObject {
         reload()
         mdSync.rebuildIfOutdated(transcriptions: transcriptions, folders: folders)
         flushDraftOnTermination()
+        observeEngine()
+        stopBackgroundWorkOnTermination()
     }
 
-    init(db: Database, mdSync: MarkdownSync, hasCompletedSetup: Bool = true, defaults: UserDefaults? = nil) {
+    init(
+        db: Database,
+        mdSync: MarkdownSync,
+        hasCompletedSetup: Bool = true,
+        defaults: UserDefaults? = nil,
+        backend: CohereBackend = .live(),
+        engine: TranscriptionEngine? = nil
+    ) {
         self.defaults = defaults
         self.db = db
         self.mdSync = mdSync
         notesPath = mdSync.baseURL.path
         language = "auto"
         self.hasCompletedSetup = hasCompletedSetup
+        transcriptStyle = .clean
+        self.backend = backend
+        backendStatus = backend.status()
+        self.engine = engine ?? TranscriptionEngine(launcher: backend.makeLauncher())
         reload()
         flushDraftOnTermination()
+        observeEngine()
     }
 
     func reload() {
@@ -219,14 +252,18 @@ public final class AppState: ObservableObject {
 
     // MARK: - Transcription CRUD
 
-    func createTranscription(title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?) {
+    /// Returns the new note's id, or nil when it could not be saved.
+    @discardableResult
+    func createTranscription(
+        title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?
+    ) -> UUID? {
         let now = Date()
         let t = Transcription(
             id: UUID(), title: title, content: content, folderId: folderId,
             isFavorite: false, duration: duration, audioFilename: audioFilename,
             createdAt: now, updatedAt: now, tags: []
         )
-        guard persist({ try db.insertTranscription(t) }) else { return }
+        guard persist({ try db.insertTranscription(t) }) else { return nil }
         let folderName = folders.first { $0.id == folderId }?.name
         mdSync.write(t, folderName: folderName)
         reload()
@@ -234,6 +271,7 @@ public final class AppState: ObservableObject {
         if let folderId {
             sidebarSelection = .folder(folderId)
         }
+        return t.id
     }
 
     func updateTranscription(_ t: Transcription) {

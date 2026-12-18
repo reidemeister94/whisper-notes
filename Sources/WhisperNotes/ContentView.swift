@@ -22,8 +22,16 @@ public struct ContentView: View {
         .sheet(isPresented: $state.showRecording, onDismiss: {
             state.reload()
         }, content: {
-            RecordingView()
+            RecordingView(audioDirectory: state.db.audioDirectory)
         })
+        .sheet(isPresented: Binding(
+            get: { state.transcriptionRequestNoteId != nil },
+            set: { if !$0 { state.transcriptionRequestNoteId = nil } }
+        )) {
+            if let note = state.transcriptions.first(where: { $0.id == state.transcriptionRequestNoteId }) {
+                TranscribeSheet(note: note)
+            }
+        }
         .alert(
             "Delete Transcription",
             isPresented: Binding(

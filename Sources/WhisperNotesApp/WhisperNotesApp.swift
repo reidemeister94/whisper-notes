@@ -18,10 +18,12 @@ struct WhisperNotesApp: App {
             alert.runModal()
             NSApp.terminate(nil)
         }
-        let initialAppState = AppState()
+        let isSmokeTest = CommandLine.arguments.contains("--cohere-recording-smoke-test")
+        // The smoke test never opens the owner's database, audio folder or settings.
+        let initialAppState = isSmokeTest ? CohereRecordingSmokeTest.makeIsolatedAppState() : AppState()
         _appState = StateObject(wrappedValue: initialAppState)
 
-        if CommandLine.arguments.contains("--cohere-recording-smoke-test") {
+        if isSmokeTest {
             Task { @MainActor in
                 await Self.runSmokeTest(appState: initialAppState)
             }

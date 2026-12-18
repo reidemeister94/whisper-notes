@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import WhisperNotesLib
 
@@ -21,5 +22,19 @@ struct CohereRecordingSmokeTestTests {
 
     @Test func emptyTranscriptionDoesNotMatch() {
         #expect(!CohereRecordingSmokeTest.transcription("", matches: phrase))
+    }
+
+    @MainActor
+    @Test func theSmokeTestStateLivesOnlyInItsOwnFolder() throws {
+        let root = try TemporaryDirectory()
+
+        let state = CohereRecordingSmokeTest.makeIsolatedAppState(root: root.url)
+
+        let inside = { (path: String) in path.hasPrefix(root.url.path) }
+        #expect(inside(state.db.path))
+        #expect(inside(state.db.audioDirectory.path))
+        #expect(inside(state.notesPath))
+        #expect(inside(state.backend.workerLogURL.path))
+        #expect(state.hasCompletedSetup)
     }
 }

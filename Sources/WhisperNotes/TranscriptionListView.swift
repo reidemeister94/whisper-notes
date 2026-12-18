@@ -143,6 +143,7 @@ struct TranscriptionRow: View {
                     .font(.system(.body, weight: .medium))
                     .lineLimit(1)
                 Spacer()
+                TranscriptionRowBadge(note: transcription)
                 if transcription.isFavorite {
                     Image(systemName: "star.fill")
                         .font(.caption)

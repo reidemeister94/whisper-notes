@@ -8,7 +8,7 @@ public struct SettingsView: View {
 
     public var body: some View {
         Form {
-            cohereSection
+            BackendSettingsSection()
 
             Section("Language") {
                 Picker("Transcription language", selection: $state.language) {
@@ -48,66 +48,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 620)
+        .frame(width: 560, height: 700)
         .padding()
-    }
-
-    private var cohereSection: some View {
-        Section("Cohere Transcribe") {
-            HStack {
-                if FileManager.default.fileExists(atPath: CohereService.defaultBackendScriptURL.path) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
-                    Text("Bundled script found")
-                } else {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.red)
-                        .accessibilityHidden(true)
-                    Text("Bundled script missing")
-                }
-
-                Spacer()
-
-                if FileManager.default.fileExists(atPath: CohereService.applicationSupportPythonPath) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
-                    Text("Python environment ready")
-                } else {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.red)
-                        .accessibilityHidden(true)
-                    Text("Python environment missing: run setup")
-                }
-            }
-            .font(.caption)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Cohere runs locally through the backend bundled with WhisperNotes.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Text("Run setup once. It needs uv and installs MLX-Audio for Cohere Transcribe.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                HStack(alignment: .firstTextBaseline) {
-                    Text(CohereService.setupCommand)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .lineLimit(3)
-                    Spacer()
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(
-                            CohereService.setupCommand,
-                            forType: .string
-                        )
-                    }
-                    .accessibilityHint("Copy the Cohere setup command to the clipboard")
-                }
-            }
-        }
     }
 }

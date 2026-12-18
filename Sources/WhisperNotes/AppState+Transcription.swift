@@ -1,51 +1,140 @@
-import Foundation
-import SwiftUI
+import AppKit
+
+enum NoteTranscriptionState: Equatable {
+    case transcribing
+    case failed(String)
+}
+
+enum TranscriptStyle: String, CaseIterable, Identifiable {
+    case clean
+    case verbatim
+
+    var id: String {
+        rawValue
+    }
+
+    var label: String {
+        switch self {
+        case .clean: "Clean"
+        case .verbatim: "Verbatim"
+        }
+    }
+}
 
 extension AppState {
+    static let noSpeechMessage = "No speech detected in the recording."
 
-    // MARK: - Recording + Transcription
+    func observeEngine() {
+        engine.onDownloadingChange = { [weak self] in self?.isDownloadingModel = $0 }
+    }
 
-    func recordAndTranscribe(title: String, folderId: UUID?, audioURL: URL, duration: TimeInterval, languageOverride: String? = nil) {
-        isTranscribing = true
+    /// Only the app's own state registers: a test posting the notification must not stop the workers of
+    /// other tests. Synchronous on the posting (main) thread, like the draft flush: an async hop would
+    /// never run. The center keeps a block observer registered without its token.
+    func stopBackgroundWorkOnTermination() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopBackgroundWork() }
+        }
+    }
 
-        guard let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-            errorMessage = "Cannot access Application Support directory."
-            isTranscribing = false
+    /// The model loads while the user speaks, so the text is ready moments after Stop.
+    func recordingSheetOpened() {
+        try? FileManager.default.createDirectory(at: db.audioDirectory, withIntermediateDirectories: true)
+        refreshBackendStatus()
+        if backendStatus.isReady {
+            engine.prepare()
+        }
+    }
+
+    /// Saves the recording as a note at once, closes the sheet, and transcribes in the background.
+    /// Quitting meanwhile loses nothing: the note and its audio already exist and can be transcribed later.
+    func saveRecording(_ recording: Recording, title: String, folderId: UUID?, language: String?) {
+        showRecording = false
+        guard let filename = storeAudio(recording.url),
+              let id = createTranscription(
+                  title: title, content: "", folderId: folderId, duration: recording.duration, audioFilename: filename
+              )
+        else { return }
+        transcribe(noteId: id, language: language ?? self.language)
+    }
+
+    /// Transcribes the note's stored audio; the text replaces the note's content when it arrives.
+    func transcribe(noteId: UUID, language: String) {
+        guard transcriptionStates[noteId] != .transcribing,
+              let filename = transcriptions.first(where: { $0.id == noteId })?.audioFilename
+        else { return }
+        // Pending edits are saved now; the editor stays read-only until the text arrives.
+        if selectedTranscriptionId == noteId {
+            flushDraft()
+        }
+        refreshBackendStatus()
+        guard backendStatus.isReady else {
+            transcriptionStates[noteId] = .failed(backendStatus.message)
             return
         }
-        let audioDir = supportDir.appendingPathComponent("WhisperNotes/Audio", isDirectory: true)
-        var audioFilename: String?
-        do {
-            try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
-            let filename = "\(UUID().uuidString).wav"
-            let permanentURL = audioDir.appendingPathComponent(filename)
-            try FileManager.default.copyItem(at: audioURL, to: permanentURL)
-            audioFilename = filename
-        } catch {
-            print("Audio file storage error: \(error)")
-        }
-
-        var service = CohereService()
-        service.language = languageOverride ?? language
-
+        transcriptionStates[noteId] = .transcribing
+        let audio = db.audioDirectory.appendingPathComponent(filename)
+        let verbatim = transcriptStyle == .verbatim
         Task {
             do {
-                let text = try await service.transcribe(audioURL: audioURL)
-                createTranscription(
-                    title: title, content: text, folderId: folderId,
-                    duration: duration, audioFilename: audioFilename
-                )
+                let text = try await engine.transcribe(audioURL: audio, language: language, verbatim: verbatim)
+                applyTranscript(text, to: noteId)
             } catch {
-                print("Cohere transcription error: \(error)")
-                errorMessage = "Cohere transcription failed: \(error.localizedDescription). "
-                    + "A note was created with the audio file — you can retry transcription later."
-                createTranscription(
-                    title: title, content: "",
-                    folderId: folderId, duration: duration, audioFilename: audioFilename
-                )
+                transcriptionStates[noteId] = noteExists(noteId) ? .failed(error.localizedDescription) : nil
             }
-            isTranscribing = false
-            showRecording = false
         }
+    }
+
+    func isTranscribing(_ noteId: UUID) -> Bool {
+        transcriptionStates[noteId] == .transcribing
+    }
+
+    /// The worker would also exit when the app's end closes its stdin; this stops it at once.
+    func stopBackgroundWork() {
+        engine.shutdown()
+        setupProcess?.terminate()
+    }
+
+    private func applyTranscript(_ text: String, to noteId: UUID) {
+        guard noteExists(noteId) else {
+            transcriptionStates[noteId] = nil
+            return
+        }
+        guard !text.isEmpty else {
+            transcriptionStates[noteId] = .failed(Self.noSpeechMessage)
+            return
+        }
+        // The editor was read-only, so a pending draft holds at most a title edit. Save it first, or its
+        // stale content would overwrite the text at the next autosave.
+        if selectedTranscriptionId == noteId {
+            flushDraft()
+        }
+        guard var note = transcriptions.first(where: { $0.id == noteId }) else { return }
+        note.content = text
+        updateTranscription(note)
+        transcriptionStates[noteId] = nil
+    }
+
+    /// Recordings are made in the audio folder; one made elsewhere is moved in, never copied.
+    private func storeAudio(_ url: URL) -> String? {
+        let folder = db.audioDirectory
+        let name = url.lastPathComponent
+        if url.deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path {
+            return name
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: url, to: folder.appendingPathComponent(name))
+            return name
+        } catch {
+            errorMessage = "Could not store the recording: \(error.localizedDescription) It is still at \(url.path)."
+            return nil
+        }
+    }
+
+    private func noteExists(_ id: UUID) -> Bool {
+        transcriptions.contains { $0.id == id }
     }
 }
