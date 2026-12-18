@@ -6,8 +6,9 @@ import sys
 import types
 from pathlib import Path
 
-import cohere_transcribe as backend
 import pytest
+
+import cohere_transcribe as backend
 
 SCRIPT = Path(backend.__file__)
 

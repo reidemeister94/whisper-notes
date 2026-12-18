@@ -24,3 +24,6 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bench_transcribe", "cohere_transcribe"]
