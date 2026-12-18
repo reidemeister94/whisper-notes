@@ -8,6 +8,7 @@ public final class AppState: ObservableObject {
     @Published public var transcriptions: [Transcription] = []
     @Published public var folders: [Folder] = []
     @Published public var tags: [Tag] = []
+    @Published var vocabulary: [VocabularyEntry] = []
 
     /// Navigation
     @Published public var sidebarSelection: SidebarSelection? = .all {
@@ -114,6 +115,7 @@ public final class AppState: ObservableObject {
         transcriptions = db.fetchTranscriptions()
         folders = db.fetchFolders()
         tags = db.fetchTags()
+        vocabulary = db.fetchVocabulary()
         // An unedited draft follows the stored note, so a later write (such as a transcription result) is not reverted.
         if !hasUnsavedDraft {
             loadDraft()
@@ -399,7 +401,7 @@ public final class AppState: ObservableObject {
     // MARK: - Helpers
 
     /// Runs a database write and shows its failure in the error alert; returns whether it was saved.
-    private func persist(_ write: () throws -> Void) -> Bool {
+    func persist(_ write: () throws -> Void) -> Bool {
         do {
             try write()
             return true
