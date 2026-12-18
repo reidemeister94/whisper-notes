@@ -22,9 +22,12 @@ final class AudioRecorder: ObservableObject {
     @Published private(set) var permissionDenied = false
     /// Why the last recording could not start or had to stop, for display.
     @Published private(set) var errorMessage: String?
+    /// Set when capture had to stop on its own; holds the audio recorded until then.
+    @Published private(set) var interruptedRecording: Recording?
 
     private var engine: AVAudioEngine?
     private var writer: RecordingWriter?
+    private var configurationObserver: NSObjectProtocol?
 
     private let directory: URL
 
@@ -39,6 +42,7 @@ final class AudioRecorder: ObservableObject {
 
     func startRecording() {
         errorMessage = nil
+        interruptedRecording = nil
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
             beginRecording()
@@ -61,19 +65,48 @@ final class AudioRecorder: ObservableObject {
 
     private func beginRecording() {
         let engine = AVAudioEngine()
-        let inputNode = engine.inputNode
-        let inputFormat = inputNode.outputFormat(forBus: 0)
-
-        // The writer validates the format first: installing a tap with a 0 Hz format (no input device) raises an exception.
+        let format: AVAudioFormat
         let writer: RecordingWriter
         do {
-            writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: inputFormat)
+            format = try Self.hardwareFormat(of: engine)
+            writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: format)
         } catch {
             errorMessage = "Could not start recording: \(error.localizedDescription)."
             return
         }
+        installTap(on: engine, format: format, writer: writer)
+        do {
+            try engine.start()
+        } catch {
+            engine.inputNode.removeTap(onBus: 0)
+            _ = writer.finish()
+            try? FileManager.default.removeItem(at: writer.url)
+            errorMessage = "Could not start the microphone: \(error.localizedDescription)."
+            return
+        }
+        self.engine = engine
+        self.writer = writer
+        // Posted on the engine's internal queue, which waits for observers: hop asynchronously so restarting or
+        // releasing the engine cannot deadlock against it.
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor in self?.resumeAfterConfigurationChange() }
+        }
+        isRecording = true
+        show(CaptureProgress(duration: 0, level: 0, quietDuration: 0))
+    }
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
+    /// The input node's input bus carries the hardware format. A tap whose sample rate differs from the hardware
+    /// raises an exception, and after a device change the node's output bus still holds the old format.
+    private static func hardwareFormat(of engine: AVAudioEngine) throws -> AVAudioFormat {
+        let format = engine.inputNode.inputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw RecordingError.noInputDevice }
+        return format
+    }
+
+    private func installTap(on engine: AVAudioEngine, format: AVAudioFormat, writer: RecordingWriter) {
+        engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             do {
                 guard let progress = try writer.append(buffer) else { return }
                 Task { @MainActor in
@@ -82,24 +115,31 @@ final class AudioRecorder: ObservableObject {
                     self.show(progress)
                 }
             } catch {
-                print("Audio write error: \(error)")
+                Task { @MainActor in self?.interrupt(because: error) }
             }
         }
+    }
 
+    /// A device or format change (plugging in AirPods, say) stops the engine and leaves the tap on the old format.
+    /// Rebuild the tap for the new hardware format and keep appending to the same file.
+    private func resumeAfterConfigurationChange() {
+        guard let engine, let writer else { return }
+        engine.inputNode.removeTap(onBus: 0)
         do {
+            let format = try Self.hardwareFormat(of: engine)
+            try writer.switchInput(to: format)
+            installTap(on: engine, format: format, writer: writer)
             try engine.start()
         } catch {
-            inputNode.removeTap(onBus: 0)
-            _ = writer.finish()
-            try? FileManager.default.removeItem(at: writer.url)
-            errorMessage = "Could not start the microphone: \(error.localizedDescription)."
-            return
+            interrupt(because: error)
         }
+    }
 
-        self.engine = engine
-        self.writer = writer
-        isRecording = true
-        show(CaptureProgress(duration: 0, level: 0, quietDuration: 0))
+    private func interrupt(because error: Error) {
+        guard isRecording else { return }
+        interruptedRecording = stopRecording()
+        let kept = interruptedRecording == nil ? "" : " The audio recorded until then was kept."
+        errorMessage = "Recording stopped: \(error.localizedDescription).\(kept)"
     }
 
     func show(_ progress: CaptureProgress) {
@@ -113,6 +153,8 @@ final class AudioRecorder: ObservableObject {
         guard let engine, let writer else { return nil }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        configurationObserver.map(NotificationCenter.default.removeObserver)
+        configurationObserver = nil
         self.engine = nil
         self.writer = nil
         let duration = writer.finish()

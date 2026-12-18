@@ -143,6 +143,12 @@ struct RecordingView: View {
             }
         }
         .frame(width: 420, height: 520)
+        .onChange(of: recorder.interruptedRecording) { _, recording in
+            if let recording {
+                commitPendingFolderCreation()
+                transcribe(recording)
+            }
+        }
         .onAppear {
             let df = DateFormatter()
             df.dateFormat = "yyyy-MM-dd HH:mm"
@@ -242,7 +248,10 @@ struct RecordingView: View {
             errorMessage = "No audio recorded"
             return
         }
+        transcribe(recording)
+    }
 
+    private func transcribe(_ recording: Recording) {
         let finalTitle = title.isEmpty ? "Untitled Recording" : title
         state.recordAndTranscribe(
             title: finalTitle,
