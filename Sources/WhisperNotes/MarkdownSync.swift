@@ -106,15 +106,18 @@ struct MarkdownSync {
 
     // MARK: - Rebuild
 
-    /// Makes the folder match SQLite: writes every note at its current path and removes its copies elsewhere,
-    /// recognised by the note's `id:` as the first front-matter line. A file whose id is no note is left alone,
-    /// because another tool may write the same front matter into a shared vault.
+    /// Makes the folder match SQLite: writes every note at its current path and removes only files whose name
+    /// the app creates: a note's current file name at another path and, when the folder has an older layout,
+    /// the note's pre-suffix `<title>.md`. A copy the user moved or renamed survives even if it carries a note id.
     func rebuild(transcriptions: [Transcription], folders: [Folder]) {
         let folderNames = Dictionary(folders.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let expected = transcriptions.map { ($0, $0.folderId.flatMap { folderNames[$0] }) }
         let keep = Set(expected.map { relativePath(for: $0.0, folderName: $0.1) })
-        let ids = Set(transcriptions.map(\.id))
-        for (path, id) in markdownFileIDs() where ids.contains(id) && !keep.contains(path) {
+        let currentNames = Set(keep.map { ($0 as NSString).lastPathComponent })
+        // Notes sharing a title shared one old file, so the name alone identifies it.
+        let oldPaths = isCurrentLayout ? [] : Set(expected.map { Self.oldLayoutPath(title: $0.0.title, folderName: $0.1) })
+        for path in markdownFilePaths() where !keep.contains(path) {
+            guard currentNames.contains((path as NSString).lastPathComponent) || oldPaths.contains(path) else { continue }
             try? FileManager.default.removeItem(at: baseURL.appendingPathComponent(path))
         }
         folders.forEach { createFolderDir($0.name) }
@@ -129,13 +132,29 @@ struct MarkdownSync {
     }
 
     func rebuildIfOutdated(transcriptions: [Transcription], folders: [Folder]) {
-        let marker = try? String(contentsOf: baseURL.appendingPathComponent(Self.layoutMarker), encoding: .utf8)
-        guard marker?.trimmingCharacters(in: .whitespacesAndNewlines) != "\(Self.layoutVersion)" else { return }
+        guard !isCurrentLayout else { return }
         rebuild(transcriptions: transcriptions, folders: folders)
     }
 
-    /// The front-matter id of each `.md` file at the root and one folder level down, by relative path.
-    private func markdownFileIDs() -> [String: UUID] {
+    private var isCurrentLayout: Bool {
+        let marker = try? String(contentsOf: baseURL.appendingPathComponent(Self.layoutMarker), encoding: .utf8)
+        return marker?.trimmingCharacters(in: .whitespacesAndNewlines) == "\(Self.layoutVersion)"
+    }
+
+    /// The path the app wrote a note to before file names had an id suffix, with that version's name cleaning.
+    private static func oldLayoutPath(title: String, folderName: String?) -> String {
+        func clean(_ name: String) -> String {
+            let kept = name.unicodeScalars.filter { !CharacterSet(charactersIn: "/:\\").contains($0) }
+            let trimmed = String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty ? "untitled" : String(trimmed.prefix(200))
+        }
+        let file = clean(title) + ".md"
+        guard let folderName, !folderName.isEmpty else { return file }
+        return "\(clean(folderName))/\(file)"
+    }
+
+    /// Each `.md` file at the root and one folder level down, as a relative path.
+    private func markdownFilePaths() -> [String] {
         let fm = FileManager.default
         let top = (try? fm.contentsOfDirectory(atPath: baseURL.path)) ?? []
         var paths = top.filter { $0.hasSuffix(".md") }
@@ -146,20 +165,7 @@ struct MarkdownSync {
             let names = (try? fm.contentsOfDirectory(atPath: baseURL.appendingPathComponent(dir).path)) ?? []
             paths += names.filter { $0.hasSuffix(".md") }.map { "\(dir)/\($0)" }
         }
-        var ids: [String: UUID] = [:]
-        for path in paths {
-            ids[path] = frontMatterID(baseURL.appendingPathComponent(path))
-        }
-        return ids
-    }
-
-    private func frontMatterID(_ url: URL) -> UUID? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 44), let head = String(bytes: data, encoding: .utf8),
-              head.hasPrefix("---\nid: ")
-        else { return nil }
-        return UUID(uuidString: String(head.dropFirst(8)))
+        return paths
     }
 
     // MARK: - Paths
