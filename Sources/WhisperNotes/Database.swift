@@ -168,18 +168,16 @@ public final class Database {
         return String(cString: cStr)
     }
 
-    private static let iso: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
+    /// Same text as `ISO8601DateFormatter` with fractional seconds, but parses about 100 times faster;
+    /// that parser took nearly all of a 5,000-note fetch (see `make bench`).
+    private static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private func dateStr(_ date: Date) -> String {
-        Self.iso.string(from: date)
+        Self.iso.format(date)
     }
 
     private func parseDate(_ s: String?) -> Date {
-        s.flatMap { Self.iso.date(from: $0) } ?? Date()
+        s.flatMap { try? Self.iso.parse($0) } ?? Date()
     }
 
     // MARK: - Folders

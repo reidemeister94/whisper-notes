@@ -211,6 +211,17 @@ final class DatabaseTests {
         #expect(fetched[0].folderId == folder.id)
     }
 
+    @Test func datesRoundTripToTheMillisecond() throws {
+        let created = Date(timeIntervalSince1970: 1_765_000_000.123)
+        let updated = Date(timeIntervalSince1970: 1_765_000_100.456)
+        var t = makeTranscription(createdAt: created)
+        t.updatedAt = updated
+        try db.insertTranscription(t)
+        let fetched = db.fetchTranscriptions()[0]
+        #expect(abs(fetched.createdAt.timeIntervalSince(created)) < 0.001)
+        #expect(abs(fetched.updatedAt.timeIntervalSince(updated)) < 0.001)
+    }
+
     // MARK: - Edge cases
 
     @Test func insertTranscriptionWithNilFolder() throws {
@@ -345,6 +356,7 @@ final class DatabaseTests {
         #expect(upgraded.schemaVersion == Database.migrations.count)
         let notes = upgraded.fetchTranscriptions()
         #expect(notes.map(\.title) == ["Legacy note"])
+        #expect(notes[0].createdAt == Date(timeIntervalSince1970: 1_796_119_200))
         #expect(notes[0].tags.map(\.name) == ["Work"])
         #expect(upgraded.fetchFolders().map(\.transcriptionCount) == [1])
     }
