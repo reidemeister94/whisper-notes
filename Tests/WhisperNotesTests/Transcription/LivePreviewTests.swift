@@ -50,7 +50,7 @@ final class LivePreviewTests {
         #expect(tempFiles.isEmpty)
     }
 
-    @Test func segmentsWaitForTheOneInFlight() async {
+    @Test func segmentsWaitForTheOneInFlight() async throws {
         preview.start(holdingTranscriber())
 
         preview.add(segment())
@@ -59,8 +59,10 @@ final class LivePreviewTests {
         #expect(preview.pending.count == 1)
         #expect(calls.count == 1)
 
+        try #require(!held.isEmpty)
         held[0].resume(returning: "uno")
         await eventually { held.count == 2 }
+        try #require(held.count > 1)
         held[1].resume(returning: "due")
         await eventually { preview.text == "uno due" }
         #expect(preview.text == "uno due")
@@ -78,7 +80,7 @@ final class LivePreviewTests {
         #expect(preview.text == "parola")
     }
 
-    @Test func stopDropsPendingSegmentsIgnoresTheAnswerInFlightAndRemovesItsFile() async {
+    @Test func stopDropsPendingSegmentsIgnoresTheAnswerInFlightAndRemovesItsFile() async throws {
         preview.start(holdingTranscriber())
         preview.add(segment())
         preview.add(segment())
@@ -87,6 +89,7 @@ final class LivePreviewTests {
 
         preview.stop()
         preview.add(segment())
+        try #require(!held.isEmpty)
         held[0].resume(returning: "troppo tardi")
         await eventually { !preview.isTranscribing }
 
@@ -97,12 +100,13 @@ final class LivePreviewTests {
         #expect(tempFiles.isEmpty)
     }
 
-    @Test func aFailingBackendEndsThePreviewWithoutAnError() async {
+    @Test func aFailingBackendEndsThePreviewWithoutAnError() async throws {
         preview.start(holdingTranscriber())
         preview.add(segment())
         preview.add(segment())
         await eventually { held.count == 1 }
 
+        try #require(!held.isEmpty)
         held[0].resume(throwing: TranscriptionEngineError.workerExited(1))
         await eventually { !preview.isTranscribing }
         preview.add(segment())
@@ -172,8 +176,10 @@ final class LivePreviewEngineTests {
         try Data("RIFF".utf8).write(to: audio)
         appState.saveRecording(Recording(url: audio, duration: 3), title: "Memo", folderId: nil, language: nil)
         let worker = try #require(workers.launched.first)
+        try #require(!held.isEmpty)
         worker.answer(held[0], text: "anteprima")
         await eventually { held.count == 2 }
+        try #require(held.count > 1)
         #expect(held[1].audio == audio.path)
         worker.answer(held[1], text: "testo finale")
         await eventually { appState.transcriptionStates.isEmpty }

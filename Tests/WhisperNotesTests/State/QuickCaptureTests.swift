@@ -101,15 +101,16 @@ final class QuickCaptureTests {
             appState: state,
             defaults: defaults,
             recorder: FakeRecorder(directory: state.db.audioDirectory),
-            play: { [unowned self] in cues.append($0) },
-            copy: { [unowned self] in copied.append($0) }
+            // Weak, not unowned: a test that fails early ends while its transcription still runs and calls these.
+            play: { [weak self] in self?.cues.append($0) },
+            copy: { [weak self] in self?.copied.append($0) }
         )
     }
 
     private func holdTranscriptions() {
-        workers.respond = { [unowned self] worker, request in
+        workers.respond = { [weak self] worker, request in
             if request.op == "transcribe" {
-                held.append(request)
+                self?.held.append(request)
             } else {
                 worker.answer(request, text: "")
             }
@@ -141,7 +142,7 @@ final class QuickCaptureTests {
         #expect(note.folderId == nil)
         #expect(note.audioFilename != nil)
 
-        await eventually { appState.transcriptionStates.isEmpty }
+        await eventually { copied.count == 1 }
         let text = try #require(appState.transcriptions.first?.content)
         #expect(!text.isEmpty)
         #expect(copied == [text])
@@ -178,6 +179,7 @@ final class QuickCaptureTests {
 
         #expect(capture.status == .transcribing)
         await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
         try #require(workers.launched.first).answer(held[0], text: "ciao")
         await eventually { capture.status == .idle }
         #expect(copied == ["ciao"])
@@ -343,6 +345,7 @@ final class QuickCaptureTests {
         #expect(appState.transcriptions.count == 2)
         #expect(appState.transcriptions.filter { $0.title == "Call" }.count == 1)
         await eventually { appState.transcriptionStates.isEmpty }
+        // Only the take with no sheet copies its text, at the moment its state clears.
         #expect(copied.count == 1)
     }
 
