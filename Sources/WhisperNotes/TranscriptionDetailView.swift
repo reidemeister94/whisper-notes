@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct TranscriptionDetailView: View {
     let transcription: Transcription
+    @ObservedObject var draft: NoteDraft
     @EnvironmentObject var state: AppState
     @State private var showTagPicker = false
     @FocusState private var isContentFocused: Bool
@@ -18,7 +19,7 @@ struct TranscriptionDetailView: View {
         VStack(spacing: 0) {
             // Top bar: title + toolbar (SnippetsLab style)
             HStack(spacing: 0) {
-                TextField("Title", text: $state.draftTitle)
+                TextField("Title", text: $draft.title)
                     .font(.title2.bold())
                     .textFieldStyle(.plain)
                     .onSubmit { state.flushDraft() }
@@ -48,7 +49,7 @@ struct TranscriptionDetailView: View {
                     // Copy
                     ToolbarIconButton(icon: "doc.on.doc", help: "Copy to clipboard") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(state.draftContent, forType: .string)
+                        NSPasteboard.general.setString(draft.content, forType: .string)
                     }
 
                     // Export
@@ -149,7 +150,7 @@ struct TranscriptionDetailView: View {
             TranscriptionStatusBanner(note: transcription)
 
             // Content editor
-            TextEditor(text: $state.draftContent)
+            TextEditor(text: $draft.content)
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 20)
@@ -186,7 +187,7 @@ struct TranscriptionDetailView: View {
     // MARK: - Helpers
 
     private var wordCount: Int {
-        state.draftContent.split(whereSeparator: { $0.isWhitespace }).count
+        draft.content.split(whereSeparator: { $0.isWhitespace }).count
     }
 
     private var durationString: String {
@@ -197,11 +198,11 @@ struct TranscriptionDetailView: View {
 
     private func exportMarkdown() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(state.draftTitle).md"
+        panel.nameFieldStringValue = "\(draft.title).md"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.begin { response in
             if response == .OK, let url = panel.url {
-                let content = "# \(state.draftTitle)\n\n\(state.draftContent)\n"
+                let content = "# \(draft.title)\n\n\(draft.content)\n"
                 try? content.write(to: url, atomically: true, encoding: .utf8)
             }
         }
