@@ -23,7 +23,8 @@ struct CaptureProgress: Equatable {
     var quietDuration: TimeInterval
 }
 
-/// Converts captured input buffers to 16 kHz mono and appends them to one 16-bit WAV file.
+/// Converts captured input buffers to 16 kHz mono and appends them to one 16-bit WAV file,
+/// optionally cutting the same samples into speech segments for the live preview.
 ///
 /// The tap thread appends while the main actor switches the input format or finishes,
 /// so one lock guards every member; that is what makes the unchecked `Sendable` sound.
@@ -45,14 +46,18 @@ final class RecordingWriter: @unchecked Sendable {
     private var windowFrames: AVAudioFrameCount = 0
     private var windowSumOfSquares: Float = 0
     private var quietFrames: AVAudioFrameCount = 0
+    private var segmenter = SpeechSegmenter()
+    private let onSegment: (@Sendable ([Float]) -> Void)?
 
-    init(url: URL, inputFormat: AVAudioFormat) throws {
+    /// `onSegment` runs on the appending thread, under the writer's lock, so it must only hand the segment on.
+    init(url: URL, inputFormat: AVAudioFormat, onSegment: (@Sendable ([Float]) -> Void)? = nil) throws {
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: Self.sampleRate, channels: 1, interleaved: false
         ), let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: 4096) else {
             throw RecordingError.unsupportedInputFormat
         }
         self.url = url
+        self.onSegment = onSegment
         self.targetFormat = targetFormat
         self.output = output
         converter = try Self.makeConverter(from: inputFormat, to: targetFormat)
@@ -149,9 +154,13 @@ final class RecordingWriter: @unchecked Sendable {
     private func write(_ buffer: AVAudioPCMBuffer) throws {
         try file?.write(from: buffer)
         framesWritten += AVAudioFramePosition(buffer.frameLength)
-        if let samples = buffer.floatChannelData?[0] {
-            for i in 0 ..< Int(buffer.frameLength) {
-                windowSumOfSquares += samples[i] * samples[i]
+        if let data = buffer.floatChannelData?[0] {
+            let samples = UnsafeBufferPointer(start: data, count: Int(buffer.frameLength))
+            for sample in samples {
+                windowSumOfSquares += sample * sample
+            }
+            if let onSegment {
+                segmenter.append(samples).forEach(onSegment)
             }
         }
         windowFrames += buffer.frameLength
