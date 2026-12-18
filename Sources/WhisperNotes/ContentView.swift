@@ -14,7 +14,7 @@ public struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 400)
         } detail: {
             if let selected = state.selectedTranscription {
-                TranscriptionDetailView(transcription: selected)
+                TranscriptionDetailView(transcription: selected, draft: state.draft)
             } else {
                 EmptyDetailView()
             }

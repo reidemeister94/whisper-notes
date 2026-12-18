@@ -90,6 +90,12 @@ struct TranscriptionListView: View {
                 .listStyle(.plain)
             }
         }
+        // Finder files arrive as URLs; a note dragged onto its own list is a String and is not accepted here.
+        .dropDestination(for: URL.self) { urls, _ in
+            let audio = AppState.audioFiles(in: urls)
+            state.importAudio(audio)
+            return !audio.isEmpty
+        }
         .onChange(of: state.searchFocusTrigger) { _, _ in
             isSearchFieldFocused = true
         }
@@ -152,6 +158,14 @@ struct TranscriptionRow: View {
                 }
             }
 
+            let preview = transcription.preview
+            if !preview.isEmpty {
+                Text(preview)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
             // Tags row
             if !transcription.tags.isEmpty {
                 HStack(spacing: 5) {
@@ -179,6 +193,13 @@ struct TranscriptionRow: View {
                         .lineLimit(1)
                 }
                 Spacer()
+                if transcription.duration > 0 {
+                    Text(AudioPlayback.timeLabel(transcription.duration))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
+                        .accessibilityLabel("Duration \(AudioPlayback.timeLabel(transcription.duration))")
+                }
                 Text(relativeDate)
                     .font(.caption)
                     .foregroundStyle(.tertiary)

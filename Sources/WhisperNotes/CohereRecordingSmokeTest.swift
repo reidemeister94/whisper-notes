@@ -152,7 +152,7 @@ public enum CohereRecordingSmokeTest {
                 return
             case let .failed(message):
                 throw CohereRecordingSmokeTestError.transcriptionFailed(message)
-            case .transcribing:
+            case .importing, .transcribing:
                 try await sleep(seconds: 0.5)
             }
         }

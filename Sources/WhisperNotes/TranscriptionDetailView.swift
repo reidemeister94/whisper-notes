@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct TranscriptionDetailView: View {
     let transcription: Transcription
+    @ObservedObject var draft: NoteDraft
     @EnvironmentObject var state: AppState
     @State private var showTagPicker = false
     @FocusState private var isContentFocused: Bool
@@ -18,7 +19,7 @@ struct TranscriptionDetailView: View {
         VStack(spacing: 0) {
             // Top bar: title + toolbar (SnippetsLab style)
             HStack(spacing: 0) {
-                TextField("Title", text: $state.draftTitle)
+                TextField("Title", text: $draft.title)
                     .font(.title2.bold())
                     .textFieldStyle(.plain)
                     .onSubmit { state.flushDraft() }
@@ -48,7 +49,7 @@ struct TranscriptionDetailView: View {
                     // Copy
                     ToolbarIconButton(icon: "doc.on.doc", help: "Copy to clipboard") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(state.draftContent, forType: .string)
+                        NSPasteboard.general.setString(draft.content, forType: .string)
                     }
 
                     // Export
@@ -82,7 +83,7 @@ struct TranscriptionDetailView: View {
                         Button("Transcribe Again…") {
                             state.transcriptionRequestNoteId = transcription.id
                         }
-                        .disabled(transcription.audioFilename == nil || state.isTranscribing(transcription.id))
+                        .disabled(transcription.audioFilename == nil || state.isAwaitingText(transcription.id))
 
                         Divider()
 
@@ -138,17 +139,25 @@ struct TranscriptionDetailView: View {
 
             Divider()
 
+            // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
+            if let audio = state.audioURL(for: transcription) {
+                AudioPlayerBar(url: audio)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 6)
+                Divider()
+            }
+
             TranscriptionStatusBanner(note: transcription)
 
             // Content editor
-            TextEditor(text: $state.draftContent)
+            TextEditor(text: $draft.content)
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 .focused($isContentFocused)
                 // Read-only until the text arrives, so no typing can be overwritten by it.
-                .disabled(state.isTranscribing(transcription.id))
+                .disabled(state.isAwaitingText(transcription.id))
 
             Divider()
 
@@ -178,7 +187,7 @@ struct TranscriptionDetailView: View {
     // MARK: - Helpers
 
     private var wordCount: Int {
-        state.draftContent.split(whereSeparator: { $0.isWhitespace }).count
+        draft.content.split(whereSeparator: { $0.isWhitespace }).count
     }
 
     private var durationString: String {
@@ -189,11 +198,11 @@ struct TranscriptionDetailView: View {
 
     private func exportMarkdown() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(state.draftTitle).md"
+        panel.nameFieldStringValue = "\(draft.title).md"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.begin { response in
             if response == .OK, let url = panel.url {
-                let content = "# \(state.draftTitle)\n\n\(state.draftContent)\n"
+                let content = "# \(draft.title)\n\n\(draft.content)\n"
                 try? content.write(to: url, atomically: true, encoding: .utf8)
             }
         }

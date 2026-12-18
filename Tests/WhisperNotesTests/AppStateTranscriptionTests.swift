@@ -145,6 +145,21 @@ final class AppStateTranscriptionTests {
         #expect(workers.requests.last?.language == "it")
     }
 
+    @Test func theVocabularyCorrectsEveryTranscript() async throws {
+        appState.addVocabularyEntry(heard: "avs", written: "AWS")
+        workers.respond = { worker, request in worker.answer(request, text: "deploy su avs") }
+        try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { appState.transcriptionStates[id] == nil }
+        #expect(note(id)?.content == "deploy su AWS")
+
+        appState.addVocabularyEntry(heard: "deploy", written: "rilascio")
+        appState.transcribe(noteId: id, language: "it")
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        #expect(note(id)?.content == "rilascio su AWS")
+    }
+
     @Test func aResultForADeletedNoteIsDropped() async throws {
         var held: [FakeRequest] = []
         workers.respond = { _, request in held.append(request) }
