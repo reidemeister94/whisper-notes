@@ -22,7 +22,7 @@ flowchart LR
     hf["<b>Hugging Face Hub</b><br/>[External system]<br/>Hosts the model weights"]
     pypi["<b>Python Package Index</b><br/>[External system]<br/>Hosts MLX-Audio and its dependencies"]
 
-    user -->|"records, edits, searches"| app
+    user -->|"records, also by shortcut; edits, searches"| app
     mic -->|"audio"| app
     app -->|"writes one .md per note"| notes
     hf -.->|"model, about 4.3 GB, once"| app
@@ -46,7 +46,7 @@ flowchart TB
     mic["<b>Microphone</b><br/>[Device]"]
 
     subgraph mac["WhisperNotes on your Mac"]
-        app["<b>App</b><br/>[Process: Swift, SwiftUI, AVFoundation]<br/>UI, recording, notes, export"]
+        app["<b>App</b><br/>[Process: Swift, SwiftUI, AVFoundation]<br/>UI, menu bar, recording, notes, export"]
         db[("<b>Database</b><br/>[SQLite, WAL]<br/>whisper-notes.db")]
         md[("<b>Markdown folder</b><br/>[.md files]<br/>one file per note")]
         audio[("<b>Audio folder</b><br/>[WAV, 16 kHz mono]<br/>one file per note")]
@@ -67,7 +67,7 @@ flowchart TB
     worker -->|"reads WAV"| audio
     worker -->|"loads model"| cache
     setup -->|"first load fills"| cache
-    cache -.->|"downloaded once from"| hf
+    hf -.->|"downloaded once"| cache
 
     classDef person fill:#08427b,stroke:#052e56,color:#ffffff
     classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
@@ -92,40 +92,59 @@ The worker protocol is one JSON object per line in each direction. The app sends
 
 ## Components of the app
 
-The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only `@main` and the menu commands. All state lives in one `@MainActor` object, `AppState`, which the views read through `@EnvironmentObject`. Each feature adds an extension file to it: `AppState+Transcription`, `AppState+Audio`, `AppState+Backend` and `AppState+Vocabulary`.
+The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only `@main`, the menu commands and the menu bar item. All state lives in one `@MainActor` object, `AppState`, which the views read through `@EnvironmentObject`. Each feature adds an extension file to it: `AppState+Transcription`, `AppState+Audio`, `AppState+Backend`, `AppState+QuickCapture` and `AppState+Vocabulary`.
+
+The library's sources are grouped by area, and the tests in `Tests/WhisperNotesTests` mirror the same folders:
+
+| Folder in `Sources/WhisperNotes` | What it holds |
+|---|---|
+| `State` | `AppState` and its extensions, the models, `NoteDraft`, `QuickCapture` and the global shortcut |
+| `Persistence` | `Database` and `MarkdownSync` |
+| `Audio` | Recording, conversion, speech segments, import, playback and WAV recovery |
+| `Transcription` | The engine, the backend paths, the process layer, the live preview and the vocabulary |
+| `Views` | Every SwiftUI view, the menu bar menu and the shortcut recorder |
+| `Resources` | The bundled Python backend, `CohereBackend` |
+
+The tests add two folders of their own: `Support` for the fakes and fixtures, and `Benchmarks` for the `make bench` suites.
 
 The first diagram shows how audio becomes text.
 
 ```mermaid
 flowchart TB
-    views["<b>Views</b><br/>[SwiftUI]<br/>RecordingView, TranscribeSheet, status banners"]
+    views["<b>Views</b><br/>[SwiftUI]<br/>RecordingView, menu bar menu, status banners"]
     state["<b>AppState</b><br/>[ObservableObject, main actor]<br/>+Transcription, +Audio, +Vocabulary"]
+    capture["<b>QuickCapture</b><br/>[ObservableObject, Carbon hot key]<br/>Owns the one recorder, global shortcut"]
     recorder["<b>AudioRecorder</b><br/>[AVAudioEngine]<br/>Input tap, device changes"]
-    writer["<b>RecordingWriter</b><br/>[AVAudioConverter]<br/>16 kHz WAV, input level"]
+    writer["<b>RecordingWriter + SpeechSegmenter</b><br/>[AVAudioConverter, Accelerate]<br/>16 kHz WAV, level, speech segments"]
+    preview["<b>LivePreview</b><br/>[ObservableObject]<br/>Draft text while recording"]
     importer["<b>AudioImporter</b><br/>[AVAssetReader]<br/>Any audio or video file to WAV"]
     vocab["<b>Vocabulary</b><br/>[Swift]<br/>Find and replace in a transcript"]
     engine["<b>TranscriptionEngine</b><br/>[Swift]<br/>Queue, timeouts, idle stop"]
-    backend["<b>CohereBackend</b><br/>[Swift]<br/>Paths, readiness, worker launcher"]
-    lineproc["<b>LineProcess</b><br/>[Foundation Process]<br/>Child process spoken to in lines"]
+    backend["<b>CohereBackend + LineProcess</b><br/>[Foundation Process]<br/>Readiness, worker launch, lines"]
     worker["<b>Transcription worker</b><br/>[Python process]"]
 
     views -->|"actions"| state
-    views -->|"start, stop"| recorder
+    views -->|"start, stop"| capture
+    state -->|"holds"| capture
+    capture -->|"a fresh recorder per take"| recorder
     recorder -->|"input buffers"| writer
+    writer -->|"speech segments"| preview
+    preview -->|"each segment, through AppState"| engine
     state -->|"imports files with"| importer
     state -->|"transcribe(audio, language)"| engine
     state -->|"applies to new text"| vocab
     engine -->|"launches through"| backend
-    backend -->|"creates"| lineproc
-    lineproc <-->|"stdin, stdout"| worker
+    backend <-->|"stdin, stdout"| worker
 
     classDef component fill:#85bbf0,stroke:#5d82a8,color:#000000
     classDef external fill:#6b6b6b,stroke:#4d4d4d,color:#ffffff
-    class views,state,recorder,writer,importer,vocab,engine,backend,lineproc component
+    class views,state,capture,recorder,writer,preview,importer,vocab,engine,backend component
     class worker external
 ```
 
-`AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second. It also computes the level meter from the same samples. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
+`QuickCapture` exists so the app has exactly one recorder. The recording sheet, the global shortcut and the menu bar item all record through it, so two recordings can never run at once. Each take gets a fresh `AudioRecorder`, so no error from an earlier take lingers. The shortcut uses Carbon's `RegisterEventHotKey`, which sees only its own key combination, so macOS asks for neither Accessibility nor Input Monitoring access.
+
+`AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second. It also computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
 
 `AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file.
 
@@ -167,7 +186,7 @@ flowchart TB
 
 Every write goes to SQLite first. Only when it succeeds does `MarkdownSync` write the Markdown file. A database write that fails throws `DatabaseError`; `AppState.persist` shows it in an alert, "Could not save the change: …", and nothing is exported.
 
-`NoteDraft` holds the title and text of the selected note while the user types. It is a separate object so that a keystroke re-renders only the editor, not every view that observes `AppState`. With 5,000 notes, a keystroke costs 1.9 ms to render this way (`make bench`, editor typing suite).
+`NoteDraft` holds the title and text of the selected note while the user types. It is a separate object so that a keystroke re-renders only the editor, not every view that observes `AppState`. With 5,000 notes, a keystroke costs about 2 ms to render this way (`make bench`, editor typing suite).
 
 `WAVRecovery` exists because `AVAudioFile` writes the WAV sizes only when the file is closed. A crash or a force-quit during a recording leaves every sample on disk behind a header that says "no audio". At launch, `AppState` looks for WAV files that no note references, repairs their headers and turns each one into a note titled "Recovered recording …", which is then transcribed.
 
@@ -175,40 +194,68 @@ Every write goes to SQLite first. Only when it succeeds does `MarkdownSync` writ
 
 ### From recording to text
 
-The note exists as soon as the user clicks Stop, with its audio and empty text. Transcription happens afterwards, in the background. Quitting in the middle loses nothing: the next launch shows the note as "Not transcribed yet" with a Transcribe button.
+A recording starts in one of two ways: from the recording sheet, or from the global shortcut or the menu bar with no window. Both run the same steps on the same recorder. The note exists as soon as the user stops, with its audio and empty text. Transcription happens afterwards, in the background. Quitting in the middle loses nothing: the next launch shows the note as "Not transcribed yet" with a Transcribe button.
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant Sheet as RecordingView
+    participant Start as RecordingView or QuickCapture
     participant Rec as AudioRecorder
     participant State as AppState
     participant Store as Database + MarkdownSync
     participant Engine as TranscriptionEngine
     participant Worker as Python worker
 
-    User->>Sheet: ⌘N opens the sheet
-    Sheet->>State: recordingSheetOpened()
+    User->>Start: ⌘N and Record, or ⌃⇧Space in any app
+    Start->>State: recordingSheetOpened()
     State->>Engine: prepare(): load the model while the user speaks
-    User->>Sheet: click Record
-    Sheet->>Rec: startRecording()
+    Start->>Rec: startRecording(), with a start sound
     Note over Rec: writes a new WAV in the Audio folder as it records
-    User->>Sheet: click Stop
-    Sheet->>Rec: stopRecording()
-    Rec-->>Sheet: Recording(url, duration)
-    Sheet->>State: saveRecording(): the sheet closes
+    User->>Start: Stop, or the shortcut again
+    Start->>Rec: stopRecording()
+    Rec-->>Start: Recording(url, duration)
+    Start->>State: saveRecording(title, folder, language): the sheet closes
     State->>Store: insert note with empty text, write .md
     State->>Engine: transcribe(audio, language, verbatim)
     Engine->>Worker: {"op":"transcribe", ...}
     Worker-->>Engine: {"ok":true, "text":"..."}
     Engine-->>State: text
-    State->>State: apply the vocabulary
-    State->>Store: update the note, rewrite .md
+    State->>Store: apply the vocabulary, update the note, rewrite .md
+    opt quick capture with the clipboard setting on
+        State-->>Start: the note's state clears: copy its text
+    end
 ```
+
+The two ways differ only in what they pass to `saveRecording`. The sheet passes the title, folder and language the user chose. Quick capture passes a title such as "Recording 2026-12-18 15:30", no folder and the default language. A shortcut press while the sheet is open counts as a click on the sheet's record button, so the sheet's choices apply.
 
 Per-note transcription state lives in memory only, in `AppState.transcriptionStates`: importing, transcribing, or failed with a message. A note with audio and empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so no typing can be overwritten by the result. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open `TranscribeSheet`, which lets the user pick a language and confirms before it replaces existing text.
 
 An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background. Only a complete WAV is attached to the note, so the database never points at a partial file.
+
+### Live preview while recording
+
+While the sheet records, it shows a draft of the text. The draft comes from short pieces of the recording, sent to the same warm worker as they finish.
+
+```mermaid
+sequenceDiagram
+    participant Writer as RecordingWriter
+    participant Seg as SpeechSegmenter
+    participant Preview as LivePreview
+    participant Engine as TranscriptionEngine
+    participant Sheet as RecordingView
+
+    Writer->>Writer: convert a buffer to 16 kHz, append it to the WAV
+    Writer->>Seg: the same samples
+    Seg-->>Preview: a segment, after 1.25 s of silence or at 12 s
+    Preview->>Engine: the segment as a temporary WAV, through AppState
+    Engine-->>Preview: text, with the vocabulary applied
+    Preview-->>Sheet: the draft grows
+    Note over Preview,Engine: on Stop: unsent segments are dropped, the answer in flight is ignored
+```
+
+`SpeechSegmenter` looks at the samples in frames of 0.25 s. A frame is speech when its RMS is above 0.008, about -42 dBFS. A segment closes after 1.25 s of silence. Continuous speech is cut at 12 s, at the quietest frame of the last 6 s, so the draft keeps moving. A segment with less than 1.2 s of speech, such as a cough, is dropped.
+
+The draft is only a preview. The note's text always comes from one full pass over the whole file after Stop, so a word cut at a segment edge never reaches the note. The worker has no cancel, so Stop waits at most for the one segment in flight. Measured on an M4 Pro on 2026-12-18, a 6 s segment became text in 0.20 s, and the segmenting cost under 1 ms per minute of audio. A quick capture with no sheet still cuts segments and drops them. Without a ready backend the sheet records as before, with no preview.
 
 ### Worker lifecycle
 
@@ -221,7 +268,7 @@ sequenceDiagram
     participant Worker as Python worker
 
     Note over State,Worker: app launch: no worker yet
-    State->>Engine: prepare(), when the recording sheet opens
+    State->>Engine: prepare(), when the sheet opens or a quick capture starts
     Engine->>Worker: start the process, then {"op":"load"}
     opt model not in the cache
         Worker-->>Engine: {"event":"downloading"}
@@ -238,13 +285,15 @@ sequenceDiagram
     else no answer within 120 s plus the audio length
         Engine->>Worker: terminate
         Engine-->>State: the request fails with a timeout
+    else the user runs setup
+        State->>Engine: stop(): terminate until setup ends
     else the app quits
-        State->>Engine: shutdown(): terminate at once
+        State->>Engine: shutdown(): terminate, never start again
     end
-    Note over State,Worker: the next request starts a fresh worker
+    Note over State,Worker: after a stop, the next request starts a fresh worker
 ```
 
-Every new worker gets a generation number. Lines and exit codes from an older worker are ignored, so a late message from a stopped process can never complete a newer request. The worker's stderr goes to `CohereBackend/worker.log`, truncated at each start. A file never fills up and blocks the child the way an unread pipe does, and it keeps the last traceback for diagnosis. The worker also exits by itself when its stdin closes, so it cannot outlive the app.
+Every new worker gets a generation number. Lines and exit codes from an older worker are ignored, so a late message from a stopped process can never complete a newer request. The worker's stderr is appended to `CohereBackend/worker.log`, which starts over when a worker starts and the file is above 1 MB. A file never fills up and blocks the child the way an unread pipe does, and a retry keeps the crashed worker's traceback. The worker also exits by itself when its stdin closes, so it cannot outlive the app.
 
 The timeout is generous on purpose. A 243 s memo transcribes in 4.65 s, so the 120 s floor plus the audio length only catches a hung worker. A model download has no predictable length, so the `downloading` event lifts the timeout for that request.
 
@@ -288,7 +337,9 @@ sequenceDiagram
     User->>Settings: Run Setup
     Settings->>State: runBackendSetup()
     State->>State: find uv in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin, ~/.cargo/bin
+    State->>State: stop the worker, status "setting up"
     State->>Script: start with bash, stdout and stderr merged
+    Script->>Script: remove the venv stamp
     Script->>Script: uv venv --python 3.12, uv pip sync requirements.txt
     Script->>Script: write venv/requirements.sha256
     Script->>HF: first model load downloads about 4.3 GB
@@ -298,6 +349,8 @@ sequenceDiagram
 ```
 
 A GUI app started from Finder gets no shell `PATH`, which is why the app looks for uv in the places its installers use. `uv pip sync` makes the venv match `requirements.txt` exactly, so running setup again after an upgrade also removes packages the new pin no longer needs.
+
+While setup replaces the venv, nothing may transcribe with it. The app stops the worker, which would otherwise hold a second copy of the model next to the one setup loads. Its status reads "Setting up the transcription backend", and a transcription asked for meanwhile fails with that message. The script also removes the venv stamp first, so a setup that stops halfway reads as "out of date" and is never used half replaced.
 
 ## Data model
 
@@ -342,11 +395,11 @@ erDiagram
     tags ||--o{ transcription_tags : "labels"
 ```
 
-Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. With 5,000 notes, `make bench` measures 11 ms to load all notes, 12 ms to update one note and reload, and 15 ms to search.
+Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. With 5,000 notes, `make bench` measures 11 ms to load all notes, 13 ms to update one note and reload, and 15 ms to search.
 
 The `vocabulary` table stands alone. Each row says: when a transcript contains `heard`, write `written`. Matching works on whole words, ignores case and accents, and prefers the longest phrase, so "dublato" becomes "deployed" but "dublatore" stays.
 
-Settings are not in the database. They live in `UserDefaults` under `language`, `notesPath`, `transcriptStyle` and `hasCompletedSetup`.
+Settings are not in the database. They live in `UserDefaults` under `language`, `notesPath`, `transcriptStyle`, `hasCompletedSetup`, `quickCaptureShortcut` and `copyQuickCaptureText`. The shortcut is stored as JSON, where `null` means the user turned it off and a missing key means the default, ⌃⇧Space.
 
 ### Migrations
 
@@ -367,10 +420,10 @@ Application data lives in Application Support:
     ├── venv/                  # made by the setup script
     │   ├── bin/python
     │   └── requirements.sha256
-    └── worker.log             # stderr of the last worker
+    └── worker.log             # worker stderr, appended, starts over above 1 MB
 ```
 
-The model is in the Hugging Face cache, `~/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0/` by default. The worker opens it with no network call when it is complete.
+The model is in the Hugging Face cache, `~/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0/` by default. The worker opens it with no network call when it is complete. The live preview writes each segment to a WAV in the system temporary folder and deletes it once the segment is transcribed.
 
 The Markdown export lives in the notes folder:
 
@@ -398,4 +451,4 @@ duration: 113
 The transcribed text.
 ```
 
-The export is one-way: the app writes these files and never reads them, except for the `id:` line during a rebuild. A rebuild makes the folder match the database. It writes every note at its current path and deletes older copies of the same notes, recognized by the `id:` line. A file whose id matches no note is left alone, because another tool may share the vault. The app rebuilds at launch when `.whisper-notes-export` holds an older layout version, and whenever the user picks a new notes folder.
+The export is one-way: the app writes these files and never reads them. A rebuild makes the folder match the database. It writes every note at its current path and deletes only file names the app itself creates: a note's current file name found at another path, and, when it migrates the older layout, the note's old `<title>.md`. Any other file stays, even one that carries a note's id, because the user may have moved or renamed it, and another tool may share the vault. The app rebuilds at launch when `.whisper-notes-export` holds an older layout version, and whenever the user picks a new notes folder.

@@ -49,13 +49,16 @@ To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your 
 
 ## Tests
 
-All Swift tests use Swift Testing: `import Testing`, `@Test`, `#expect` and `#require`. There is no XCTest. Swift Testing exports its own `Tag` type, so the test module declares `typealias Tag = WhisperNotesLib.Tag` in `ModelsTests.swift`.
+All Swift tests use Swift Testing: `import Testing`, `@Test`, `#expect` and `#require`. There is no XCTest. Swift Testing exports its own `Tag` type, so the test module declares `typealias Tag = WhisperNotesLib.Tag` in `State/ModelsTests.swift`.
+
+The tests in `Tests/WhisperNotesTests` mirror the source folders: `State`, `Persistence`, `Audio`, `Transcription` and `Views`. Shared fakes and fixtures live in `Support`, and the `make bench` suites in `Benchmarks`.
 
 Each test builds its own world and shares nothing:
 
 - **Temporary folders.** `TemporaryDirectory` creates a unique folder under `$TMPDIR` and deletes it when the test ends. Put the test database and its notes folder inside it: `Database(path: temp.path("test.db"))` and `MarkdownSync(baseURL: temp.url.appendingPathComponent("notes"))`. A test never touches Application Support, `~/Documents/Whisper Notes` or `UserDefaults.standard`.
-- **App state.** `AppState(db:mdSync:)` takes the injected database and export folder. Its `defaults` argument is nil by default, which keeps settings in memory.
+- **App state.** `AppState(db:mdSync:)` takes the injected database and export folder. Its `defaults` argument is nil by default, which keeps settings in memory. To test that a setting persists, pass `temp.defaults()`, which stores them in a plist inside the test's temporary folder.
 - **The fake worker.** `FakeWorkers` provides a `WorkerLauncher` that starts in-memory workers. They answer like `cohere_transcribe.py --serve`, with no process and no model. Change `respond` to delay an answer, return an error or call `crash(code:)`. Pass it as `TranscriptionEngine(launcher: workers.launcher)`.
+- **Quick capture.** `QuickCapture` takes a recorder factory, a sound player and a clipboard writer, so its tests pass `FakeRecorder` and closures that record each call. Only the app registers the system-wide shortcut, at launch, so a test never takes over a key combination.
 - **A fake backend folder.** `TestBackend.make(in:stamp:)` lays out a script, a venv Python and `requirements.txt`, with a matching, stale or missing stamp. Use it to test readiness and setup.
 - **Audio.** `AudioFixtures` writes tones, encoded files and an interrupted recording on the fly. `Tests/Fixtures/tone-440hz-2s.mp3` is the one checked-in file.
 
@@ -68,7 +71,7 @@ WHISPER_NOTES_COHERE_HOME="$TMPDIR/wn-backend" bash Sources/WhisperNotes/Resourc
 WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" Tools/dev-env swift test --filter TranscriptionEngineIntegrationTests
 ```
 
-The benchmarks run with `make bench`, on generated data in a temporary folder. On a MacBook Pro M4 Pro with 5,000 notes, loading every note takes 11 ms, updating one note and reloading takes 12 ms, and a search takes 15 ms (medians, 2026-12-18). To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. Time each step with `Benchmark.measure` and print the rows with `Benchmark.report`. `PersistenceBenchmarks.swift` is a short example.
+The benchmarks run with `make bench`, on generated data in a temporary folder. On a MacBook Pro M4 Pro with 5,000 notes, loading every note takes 11 ms, updating one note and reloading takes 13 ms, a search takes 15 ms, and a keystroke in the editor renders in about 2 ms (medians, 2026-12-18). Other suites time the vocabulary and the live-preview segmenting. To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. Time each step with `Benchmark.measure` and print the rows with `Benchmark.report`. `Benchmarks/PersistenceBenchmarks.swift` is a short example.
 
 ### Backend tests
 
@@ -104,9 +107,12 @@ CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull reque
 
 | You add | Put it in |
 |---|---|
-| A view | Its own file in `Sources/WhisperNotes`, reading shared state from `AppState` through `@EnvironmentObject` |
-| App behavior or state | A new `AppState+<Feature>.swift` extension, not `AppState.swift` |
-| A table or a query | An extension at the end of `Database.swift`, because the SQL helpers are private there |
+| A view | Its own file in `Sources/WhisperNotes/Views`, reading shared state from `AppState` through `@EnvironmentObject` |
+| App behavior or state | A new `State/AppState+<Feature>.swift` extension, not `AppState.swift` |
+| A table or a query | An extension at the end of `Persistence/Database.swift`, because the SQL helpers are private there |
+| Recording, conversion or playback | `Sources/WhisperNotes/Audio` |
+| Worker, engine or preview logic | `Sources/WhisperNotes/Transcription` |
+| A test | The folder of `Tests/WhisperNotesTests` that matches the source folder; shared fakes in `Support` |
 | A menu command or shortcut | `Sources/WhisperNotesApp/WhisperNotesApp.swift`, calling a method on `AppState` |
 | Backend Python | `Sources/WhisperNotes/Resources/CohereBackend`, with its tests in `Tools/cohere-backend/tests` |
 | App bundle metadata | `Packaging/Info.plist` |
