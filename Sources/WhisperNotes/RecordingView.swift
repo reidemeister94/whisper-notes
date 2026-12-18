@@ -143,6 +143,14 @@ struct RecordingView: View {
             }
         }
         .frame(width: 420, height: 520)
+        // Esc and the close button do nothing while recording; Stop is the one way out, and it saves.
+        .interactiveDismissDisabled(recorder.isRecording)
+        .onDisappear {
+            // Any other way the sheet closes must neither leave the microphone on nor drop the audio.
+            if recorder.isRecording {
+                stopAndTranscribe()
+            }
+        }
         .onChange(of: recorder.interruptedRecording) { _, recording in
             if let recording {
                 commitPendingFolderCreation()
