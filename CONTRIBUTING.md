@@ -4,7 +4,7 @@ Thanks for your interest in contributing! Here's how to get started.
 
 ## Development Setup
 
-1. **Requirements:** macOS 14+, Xcode 15+ (or Swift 5.9+ toolchain), Apple Silicon Mac, Homebrew
+1. **Requirements:** macOS 14+, Xcode 16.3+ or the Command Line Tools (Swift 6.1+), Apple Silicon Mac, Homebrew
 2. **Clone the repo:**
    ```bash
    git clone https://github.com/silviopavanetto/whisper-notes.git
@@ -51,8 +51,8 @@ Thanks for your interest in contributing! Here's how to get started.
 1. Describe what your PR does and why
 2. Include steps to test the change manually
 3. Keep the diff small and reviewable
-4. Make sure `swift build` succeeds with no warnings
-5. Make sure `swift test` passes — CI runs automatically on every PR
+4. Make sure `make build` succeeds with no warnings
+5. Make sure `make test` passes — CI runs automatically on every PR
 6. Make sure `make lint` passes (no SwiftLint violations)
 
 ## Reporting Issues

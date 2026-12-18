@@ -86,7 +86,7 @@ On a MacBook Pro M4 Pro, a 4-minute Italian memo transcribes in about 5.2 s with
 
 - **macOS 14.0+** (Sonoma)
 - **Apple Silicon** (M1/M2/M3/M4)
-- **Xcode 15+** (to build from source)
+- **Xcode 16.3+ or the Command Line Tools** (Swift 6.1+, to build from source)
 - **[uv](https://docs.astral.sh/uv/)** and Hugging Face access to `CohereLabs/cohere-transcribe-03-2026`
 
 ---
@@ -114,9 +114,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for diagrams and the database schema.
 ## Development
 
 ```bash
-swift build              # Debug build
-swift build -c release   # Release build
-swift test               # Run all tests
+make build               # Debug build
+make build-release       # Release build
+make test                # Run all tests
 
 make setup-dev-env       # Install SwiftLint, SwiftFormat, pre-commit hooks
 make lint                # Run SwiftLint

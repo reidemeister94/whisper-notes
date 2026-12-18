@@ -22,9 +22,9 @@ Always use the `development-skills` plugin for every task on this project (brain
 
 Native macOS app (Swift/SwiftUI): audio recording, local transcription, organization, and Markdown export. SQLite is the sole source of truth; Markdown sync is one-way app -> filesystem.
 
-- Build: `swift build` · `swift build -c release` · `./build.sh` (signed .app bundle). Test: `swift test`. Lint/format: `make lint` · `make format` (SwiftLint/SwiftFormat 140-col). `make setup-dev-env` installs hooks.
+- Build: `make build` · `make build-release` · `./build.sh` (signed .app bundle). Test: `make test` (Swift Testing, no XCTest). Run Swift tools through `make` or `scripts/dev-env`: without Xcode it picks an SDK that can expand SwiftUI macros and points SwiftLint at the CLT sourcekitd. Lint/format: `make lint` · `make format` (SwiftLint/SwiftFormat 140-col). `make setup-dev-env` installs hooks.
 - Pre-commit hooks (trailing-whitespace, end-of-file-fixer, SwiftLint, SwiftFormat) + commitizen conventional-commit messages run on every commit. Do not `--no-verify`.
-- Platform: macOS 14+ (Sonoma), Apple Silicon (arm64), Swift 5.9+.
+- Platform: macOS 14+ (Sonoma), Apple Silicon (arm64), Swift 6.1+ (Xcode 16.3+ or Command Line Tools).
 - Data: DB + audio in `~/Library/Application Support/WhisperNotes/`; Markdown in `~/Documents/Whisper Notes/` (configurable in Settings).
 - Testability: library/executable split — `@testable import WhisperNotesLib`; `Database(path:)` and `AppState(db:mdSync:)` accept injection for temp DBs.
 - One engine: Cohere Transcribe 03-2026 on MLX-Audio, run by the bundled `cohere_transcribe.py` in the App Support venv (`setup_cohere_backend.sh`, uv). whisper.cpp and Voxtral were removed (`docs/chronicles/2026-12-06__cohere-mlx-single-engine.md`).
