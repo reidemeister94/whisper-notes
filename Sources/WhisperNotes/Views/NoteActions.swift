@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The actions for one or several notes, shared by the list's context menu and the multiple-selection pane.
 struct NoteActions: View {
@@ -12,7 +11,7 @@ struct NoteActions: View {
             FavoriteButton(ids: ids)
             MoveToFolderMenu(ids: ids)
             AddTagMenu(ids: ids)
-            Button("Export\u{2026}") { NoteExport.run(ids, state: state) }
+            ShowInFinderButton(ids: ids)
             Divider()
             Button(ids.count == 1 ? "Delete\u{2026}" : "Delete \(ids.count) Notes\u{2026}", role: .destructive) {
                 state.confirmDeleteNotes(ids)
@@ -63,37 +62,18 @@ struct AddTagMenu: View {
     }
 }
 
-/// One note is saved where the user names it; several go as one file each into a chosen folder.
-enum NoteExport {
-    @MainActor
-    static func run(_ ids: Set<UUID>, state: AppState) {
-        if ids.count == 1, let note = state.transcriptions.first(where: { ids.contains($0.id) }) {
-            let isOpen = state.selectedTranscriptionId == note.id
-            save(title: isOpen ? state.draftTitle : note.title, content: isOpen ? state.draftContent : note.content)
-            return
-        }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.prompt = "Export \(ids.count) Notes"
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            do {
-                try state.exportNotes(ids, to: url)
-            } catch {
-                state.errorMessage = "Could not export the notes: \(error.localizedDescription)"
-            }
-        }
-    }
+/// Opens the note's folder in the notes folder, with its text and audio inside; several notes are selected in Finder.
+struct ShowInFinderButton: View {
+    let ids: Set<UUID>
+    @EnvironmentObject var state: AppState
 
-    private static func save(title: String, content: String) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(title).md"
-        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
-        panel.begin { response in
-            if response == .OK, let url = panel.url {
-                try? AppState.markdown(title: title, content: content).write(to: url, atomically: true, encoding: .utf8)
+    var body: some View {
+        Button("Show in Finder") {
+            let folders = state.noteFolders(ids)
+            if folders.count == 1 {
+                NSWorkspace.shared.open(folders[0])
+            } else {
+                NSWorkspace.shared.activateFileViewerSelecting(folders)
             }
         }
     }
@@ -123,7 +103,7 @@ struct MultipleSelectionView: View {
             .padding(.top, 8)
             HStack {
                 FavoriteButton(ids: ids)
-                Button("Export\u{2026}") { NoteExport.run(ids, state: state) }
+                ShowInFinderButton(ids: ids)
                 Button("Delete\u{2026}", role: .destructive) { state.confirmDeleteNotes(ids) }
             }
             .fixedSize()

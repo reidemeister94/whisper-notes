@@ -51,23 +51,6 @@ extension AppState {
         return !uuidStrings.isEmpty
     }
 
-    /// One Markdown file per note, named after its title; a name already taken gets the id's first characters.
-    func exportNotes(_ ids: Set<UUID>, to directory: URL) throws {
-        let fm = FileManager.default
-        for note in transcriptions where ids.contains(note.id) {
-            let base = note.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            var url = directory.appendingPathComponent("\(base).md")
-            if fm.fileExists(atPath: url.path) {
-                url = directory.appendingPathComponent("\(base) \(note.id.uuidString.prefix(8)).md")
-            }
-            try Self.markdown(title: note.title, content: note.content).write(to: url, atomically: true, encoding: .utf8)
-        }
-    }
-
-    static func markdown(title: String, content: String) -> String {
-        "# \(title)\n\n\(content)\n"
-    }
-
     /// One transaction, one Markdown write per changed note and one reload, however many notes change.
     private func updateNotes(_ ids: Set<UUID>, _ change: (inout Transcription) -> Void) {
         let now = Date()

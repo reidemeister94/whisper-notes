@@ -100,13 +100,6 @@ struct TranscriptionDetailView: View {
                     .frame(width: 280, height: 300)
             }
 
-            Button {
-                NoteExport.run([transcription.id], state: state)
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-            }
-            .help("Export as Markdown")
-
             moreMenu
         }
     }
@@ -118,9 +111,7 @@ struct TranscriptionDetailView: View {
                 NSPasteboard.general.setString(draft.content, forType: .string)
             }
             MoveToFolderMenu(ids: [transcription.id])
-            Button("Show Markdown File in Finder") { reveal(markdownURL) }
-            Button("Show Audio File in Finder") { reveal(state.audioURL(for: transcription)) }
-                .disabled(state.audioURL(for: transcription) == nil)
+            ShowInFinderButton(ids: [transcription.id])
             Button("Transcribe Again\u{2026}") {
                 state.transcriptionRequestNoteId = transcription.id
             }
@@ -138,16 +129,5 @@ struct TranscriptionDetailView: View {
 
     private var wordCount: Int {
         draft.content.split(whereSeparator: \.isWhitespace).count
-    }
-
-    private var markdownURL: URL {
-        state.notesFolder.fileURL(for: transcription, folderName: state.folderName(for: transcription.folderId))
-    }
-
-    /// Selects the file itself in Finder, so the user lands on this note and not on a folder of files.
-    private func reveal(_ url: URL?) {
-        guard let url else { return }
-        state.flushDraft()
-        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }

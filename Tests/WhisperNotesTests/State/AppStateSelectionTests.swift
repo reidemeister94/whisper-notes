@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import WhisperNotesLib
 
-/// Several notes selected at once: select all, batch delete, move, tag, favorite and export.
+/// Several notes selected at once: select all, batch delete, move, tag and favorite.
 @MainActor
 final class AppStateSelectionTests {
     let temp: TemporaryDirectory
@@ -233,21 +233,5 @@ final class AppStateSelectionTests {
         #expect(stored(a)?.folderId == folder.id)
         #expect(stored(b)?.folderId == folder.id)
         #expect(stored(c)?.folderId == nil)
-    }
-
-    // MARK: - Export
-
-    @Test func exportWritesOneMarkdownFilePerNoteWithoutOverwriting() throws {
-        let a = try note("Same", content: "first")
-        let b = try note("Same", content: "second")
-        let destination = temp.url.appendingPathComponent("export")
-        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-
-        try appState.exportNotes([a, b], to: destination)
-
-        let files = try FileManager.default.contentsOfDirectory(atPath: destination.path)
-        #expect(files.count == 2)
-        let texts = try files.map { try String(contentsOf: destination.appendingPathComponent($0), encoding: .utf8) }
-        #expect(Set(texts) == ["# Same\n\nfirst\n", "# Same\n\nsecond\n"])
     }
 }
