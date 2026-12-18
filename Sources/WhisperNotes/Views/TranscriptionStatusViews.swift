@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Shown in the recording sheet when transcription cannot run yet; recording stays allowed.
+/// Shown in the recording sheet while the speech model is not ready; recording stays allowed.
 struct BackendNotReadyBanner: View {
     let status: BackendStatus
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -13,16 +12,24 @@ struct BackendNotReadyBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(status.message)
                     .font(.callout)
-                Text("You can still record: the note keeps the audio and can be transcribed after setup.")
+                Text("You can still record: the note keeps its audio and is transcribed once the speech model is ready.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Button("Open Settings") { openSettings() }
-                .controlSize(.small)
+            OpenSettingsButton()
         }
         .padding(10)
         .background(.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct OpenSettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button("Open Settings") { openSettings() }
+            .controlSize(.small)
     }
 }
 
@@ -43,7 +50,7 @@ struct TranscriptionStatusBanner: View {
                 ProgressView().controlSize(.small)
                 Text(
                     state.isDownloadingModel
-                        ? "Downloading the transcription model (about 4 GB). This happens once."
+                        ? "Downloading the speech model, about \(SpeechModel.downloadSize). This happens once."
                         : "Transcribing…"
                 )
             }
@@ -54,7 +61,12 @@ struct TranscriptionStatusBanner: View {
                     .accessibilityHidden(true)
                 Text(message).textSelection(.enabled)
                 Spacer()
-                transcribeButton("Retry…")
+                // A model that is not ready is fixed in Settings; retrying first would fail the same way.
+                if state.backendStatus.isReady {
+                    transcribeButton("Retry…")
+                } else {
+                    OpenSettingsButton()
+                }
             }
         case nil where note.content.isEmpty && note.audioFilename != nil:
             row {

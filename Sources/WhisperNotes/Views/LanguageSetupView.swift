@@ -39,7 +39,7 @@ public struct LanguageSetupView: View {
             VStack(spacing: 8) {
                 Image(systemName: "globe")
                     .font(.system(size: 48))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(.tint)
                     .padding(.top, 32)
                     .accessibilityHidden(true)
 
@@ -80,7 +80,7 @@ public struct LanguageSetupView: View {
                         .foregroundStyle(.secondary)
                     if state.language == lang.code {
                         Image(systemName: "checkmark")
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(.tint)
                     }
                 }
                 .contentShape(Rectangle())

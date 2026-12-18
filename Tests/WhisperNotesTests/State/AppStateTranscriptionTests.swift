@@ -313,7 +313,8 @@ final class AppStateBackendTests {
         state.runBackendSetup(uvPath: nil)
 
         #expect(state.setupRun?.succeeded == false)
-        #expect(state.setupRun?.lines.first?.contains("brew install uv") == true)
+        #expect(state.setupRun?.lines.first?.contains(InstallFailure.uvInstallCommand) == true)
+        #expect(state.speechModelState == .failed(.needsUV))
     }
 
     private func writeScript(_ body: String) throws -> URL {

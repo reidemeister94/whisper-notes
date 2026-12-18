@@ -7,7 +7,7 @@ enum SpeechModel {
     static let id = "CohereLabs/cohere-transcribe-2.0"
     static let license = "Apache 2.0"
     /// The download, from the backend README; the real size is read from the cache once the model is there.
-    static let approximateSize = "about 4.3 GB"
+    static let downloadSize = "4.3 GB"
     // swiftlint:disable:next force_unwrapping
     static let pageURL = URL(string: "https://huggingface.co/\(id)")!
 
@@ -106,7 +106,7 @@ enum InstallPhase: Equatable {
         switch self {
         case .preparing: "Preparing…"
         case .installingComponents: "Installing the components it needs…"
-        case .downloadingModel: "Downloading the speech model, \(SpeechModel.approximateSize). This can take a while."
+        case .downloadingModel: "Downloading the speech model, about \(SpeechModel.downloadSize). This can take a while."
         case .finishing: "Almost done…"
         }
     }
@@ -149,7 +149,7 @@ enum InstallFailure: Equatable {
             "WhisperNotes needs uv, a free installer for its speech components. Install it in Terminal with this command, "
                 + "then try again."
         case .offline: "The download stopped: WhisperNotes could not reach the internet. Check the connection, then try again."
-        case .diskFull: "There is not enough free space on this Mac for the model (\(SpeechModel.approximateSize)). Free some space, then try again."
+        case .diskFull: "There is not enough free space on this Mac for the model (about \(SpeechModel.downloadSize)). Free some space, then try again."
         case .other: "The installation stopped before it finished. Try again; the log under Troubleshooting shows the cause."
         }
     }

@@ -2,15 +2,14 @@ import SwiftUI
 
 struct WelcomeFeatureRow: View {
     let icon: String
-    let iconColor: Color
     let title: String
     let description: String
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: icon)
-                .font(.system(size: 28))
-                .foregroundStyle(iconColor)
+                .font(.system(size: 26))
+                .foregroundStyle(.tint)
                 .frame(width: 40, alignment: .center)
                 .accessibilityHidden(true)
 
@@ -35,9 +34,9 @@ struct WelcomeView: View {
                 .frame(height: 40)
 
             // App icon
-            Image(systemName: "waveform.circle.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.blue)
+            Image(systemName: "waveform")
+                .font(.system(size: 56, weight: .medium))
+                .foregroundStyle(.tint)
                 .accessibilityHidden(true)
 
             // Title
@@ -45,7 +44,7 @@ struct WelcomeView: View {
                 .font(.largeTitle.bold())
                 .padding(.top, 16)
 
-            Text("Record, transcribe, and organize\nyour audio notes with ease.")
+            Text("Spoken notes, written down on your Mac.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -54,31 +53,28 @@ struct WelcomeView: View {
             // Feature rows
             VStack(alignment: .leading, spacing: 20) {
                 WelcomeFeatureRow(
-                    icon: "mic.fill",
-                    iconColor: .red,
-                    title: "Record & Transcribe",
-                    description: "Capture audio and get transcriptions that stay on your Mac."
+                    icon: "mic",
+                    title: "Speak, and it is written down",
+                    description: "Press Record and talk. \(SpeechModel.name), an open speech model, transcribes on this Mac. "
+                        + "WhisperNotes downloads it once, about \(SpeechModel.downloadSize); after that it works offline."
                 )
 
                 WelcomeFeatureRow(
-                    icon: "folder.fill",
-                    iconColor: .blue,
-                    title: "Organize with Folders & Tags",
-                    description: "Keep your notes tidy with custom folders and color-coded tags."
+                    icon: "folder",
+                    title: "Folders and tags",
+                    description: "Keep notes tidy, and select several to move, tag or delete them together."
                 )
 
                 WelcomeFeatureRow(
-                    icon: "doc.text.fill",
-                    iconColor: .green,
-                    title: "Markdown Sync",
-                    description: "Notes auto-save as Markdown files to your Documents folder."
+                    icon: "doc.text",
+                    title: "Plain Markdown files",
+                    description: "Every note is also saved as a Markdown file in Documents."
                 )
 
                 WelcomeFeatureRow(
-                    icon: "command",
-                    iconColor: .orange,
-                    title: "Keyboard Shortcuts",
-                    description: "Cmd+N to record, Cmd+F to search, Cmd+D to favorite, and more."
+                    icon: "keyboard",
+                    title: "Record from any app",
+                    description: "Control-Shift-Space starts and stops a recording without opening the window."
                 )
             }
             .padding(.horizontal, 40)
