@@ -5,7 +5,7 @@ description: How WhisperNotes works inside, from the processes down to the class
 
 # Architecture
 
-WhisperNotes is two programs that talk through a pipe. The Swift app does everything the user sees: recording, notes, search, playback and the Markdown export. A Python worker does one job: it turns a WAV file into text with the Cohere Transcribe 2 model. This page follows the C4 model from the outside in, then walks through the core flows, the data model and the files on disk.
+WhisperNotes is two programs that talk through a pipe. The Swift app does everything the user sees: recording, notes, search, playback and the export to the notes folder. A Python worker does one job: it turns a WAV file into text with the Cohere Transcribe 2 model. This page follows the C4 model from the outside in, then walks through the core flows, the data model and the files on disk.
 
 The diagrams are Mermaid flowcharts drawn with C4 conventions. Each box names what it is, in brackets what it runs on, and what it does. Each arrow says what flows. Mermaid also has a native C4 syntax, but its colors are fixed and its layout is manual, so it reads poorly in GitHub's dark theme.
 
@@ -18,13 +18,13 @@ flowchart LR
     user["<b>You</b><br/>[Person]<br/>Records, reads and edits notes"]
     app["<b>WhisperNotes</b><br/>[Mac app]<br/>Records, transcribes and keeps voice notes"]
     mic["<b>Microphone</b><br/>[Device]<br/>Built-in, USB or Bluetooth input"]
-    notes["<b>Notes folder</b><br/>[File system]<br/>Markdown copy, usable as an Obsidian vault"]
+    notes["<b>Notes folder</b><br/>[File system]<br/>One folder per note with its text and audio, usable as an Obsidian vault"]
     hf["<b>Hugging Face Hub</b><br/>[External system]<br/>Hosts the model weights"]
     pypi["<b>Python Package Index</b><br/>[External system]<br/>Hosts MLX-Audio and its dependencies"]
 
     user -->|"records, also by shortcut; edits, searches"| app
     mic -->|"audio"| app
-    app -->|"writes one .md per note"| notes
+    app -->|"writes one folder per note: .md and .m4a"| notes
     hf -.->|"model, about 4.3 GB, once"| app
     pypi -.->|"packages, through uv"| app
 
@@ -48,7 +48,7 @@ flowchart TB
     subgraph mac["WhisperNotes on your Mac"]
         app["<b>App</b><br/>[Process: Swift, SwiftUI, AVFoundation]<br/>UI, menu bar, recording, notes, export"]
         db[("<b>Database</b><br/>[SQLite, WAL]<br/>whisper-notes.db")]
-        md[("<b>Markdown folder</b><br/>[.md files]<br/>one file per note")]
+        md[("<b>Notes folder</b><br/>[.md and .m4a files]<br/>one folder per note")]
         audio[("<b>Audio folder</b><br/>[WAV, 16 kHz mono]<br/>one file per note")]
         worker["<b>Transcription worker</b><br/>[Process: Python 3.12, MLX-Audio]<br/>cohere_transcribe.py --serve"]
         setup["<b>Setup script</b><br/>[Process: bash, uv]<br/>Builds the venv, loads the model once"]
@@ -60,7 +60,7 @@ flowchart TB
     user -->|"uses"| app
     mic -->|"audio buffers"| app
     app -->|"reads and writes notes"| db
-    app -->|"writes"| md
+    app -->|"writes text and compressed audio copies"| md
     app -->|"writes recordings"| audio
     app <-->|"JSON Lines on stdin and stdout"| worker
     app -->|"runs on Run Setup"| setup
@@ -99,8 +99,8 @@ The library's sources are grouped by area, and the tests in `Tests/WhisperNotesT
 | Folder in `Sources/WhisperNotes` | What it holds |
 |---|---|
 | `State` | `AppState` and its extensions, the models, `NoteDraft`, `QuickCapture` and the global shortcut |
-| `Persistence` | `Database` and `MarkdownSync` |
-| `Audio` | Recording, conversion, speech segments, import, playback and WAV recovery |
+| `Persistence` | `Database` and `NotesFolder` |
+| `Audio` | Recording, conversion, speech segments, import, compression, playback and WAV recovery |
 | `Transcription` | The engine, the backend paths, the process layer, the live preview and the vocabulary |
 | `Views` | Every SwiftUI view, the menu bar menu and the shortcut recorder |
 | `Resources` | The bundled Python backend, `CohereBackend` |
@@ -162,11 +162,11 @@ flowchart TB
     draft["<b>NoteDraft</b><br/>[ObservableObject]<br/>Title and text being edited"]
     player["<b>AudioPlayerBar + AudioPlayback</b><br/>[AVAudioPlayer]<br/>Play, seek, speed"]
     database["<b>Database</b><br/>[SQLite C API]<br/>Tables, migrations, audio folder path"]
-    mdsync["<b>MarkdownSync</b><br/>[Foundation]<br/>One-way export, rebuild"]
+    mdsync["<b>NotesFolder + AudioCompressor</b><br/>[Foundation, AVFoundation]<br/>One folder per note, audio copies, rebuild"]
     recovery["<b>WAVRecovery</b><br/>[Foundation]<br/>Repairs unclosed WAV headers"]
     sqlite[("<b>whisper-notes.db</b>")]
     audio[("<b>Audio folder</b>")]
-    mdfolder[("<b>Markdown folder</b>")]
+    mdfolder[("<b>Notes folder</b>")]
 
     views -->|"reads, calls"| state
     views -->|"binds the editor to"| draft
@@ -177,6 +177,7 @@ flowchart TB
     state -->|"at launch"| recovery
     database --> sqlite
     mdsync --> mdfolder
+    mdsync -->|"reads WAV to compress"| audio
     player -->|"reads"| audio
 
     classDef component fill:#85bbf0,stroke:#5d82a8,color:#000000
@@ -185,7 +186,9 @@ flowchart TB
     class sqlite,audio,mdfolder store
 ```
 
-Every write goes to SQLite first. Only when it succeeds does `MarkdownSync` write the Markdown file. A database write that fails throws `DatabaseError`; `AppState.persist` shows it in an alert, "Could not save the change: …", and nothing is exported.
+Every write goes to SQLite first. Only when it succeeds does `NotesFolder` write the note's folder. A database write that fails throws `DatabaseError`; `AppState.persist` shows it in an alert, "Could not save the change: …", and nothing is exported.
+
+The audio copy in a note's folder is written later, in the background. `AudioCompressor` encodes the WAV into AAC on one serial dispatch queue, one note at a time, never on the main thread and never on the Swift concurrency pool, because encoding blocks its thread. An hour of speech takes 1.7 s and becomes a 14 MB `.m4a`. Each note is encoded once: its audio never changes after it is attached, so a copy that exists is up to date. The encoder writes into a temporary folder on the same volume, and the finished file is renamed into the note's folder, read again at that moment in case the note was renamed, moved or deleted meanwhile.
 
 `NoteDraft` holds the title and text of the selected note while the user types. It is a separate object so that a keystroke re-renders only the editor, not every view that observes `AppState`. With 5,000 notes, a keystroke costs about 2 ms to render this way (`make bench`, editor typing suite).
 
@@ -204,7 +207,7 @@ sequenceDiagram
     participant Capture as QuickCapture
     participant Rec as AudioRecorder
     participant State as AppState
-    participant Store as Database + MarkdownSync
+    participant Store as Database + NotesFolder
     participant Engine as TranscriptionEngine
     participant Worker as Python worker
 
@@ -219,7 +222,7 @@ sequenceDiagram
     Capture->>Rec: stopRecording()
     Rec-->>Capture: Recording(url, duration)
     Capture->>State: saveRecording(title, folder, language): the sheet closes
-    State->>Store: insert note with empty text, write .md
+    State->>Store: insert note with empty text, write its folder, encode .m4a in the background
     State->>Engine: transcribe(audio, language, verbatim)
     Engine->>Worker: {"op":"transcribe", ...}
     Worker-->>Engine: {"ok":true, "text":"..."}
@@ -313,7 +316,7 @@ sequenceDiagram
     participant Editor as TranscriptionDetailView
     participant Draft as NoteDraft
     participant State as AppState
-    participant Store as Database + MarkdownSync
+    participant Store as Database + NotesFolder
 
     User->>Editor: selects a note
     Editor->>State: selectedTranscriptionId = id
@@ -322,7 +325,7 @@ sequenceDiagram
     Editor->>Draft: content changes
     Draft->>State: onEdit: restart the 3 s autosave timer
     Note over State: 3 s without typing
-    State->>Store: update title and text, rename .md if the title changed
+    State->>Store: update title and text, rename the note's folder and files if the title changed
     Note over State,Store: also saved at once on ⌘S, Enter in the title,<br/>selection change, editor closing and app quit
 ```
 
@@ -431,17 +434,20 @@ Application data lives in Application Support:
 
 The model is in the Hugging Face cache, `~/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0/` by default. The worker opens it with no network call when it is complete. The live preview writes each segment to a WAV in the system temporary folder and deletes it once the segment is transcribed.
 
-The Markdown export lives in the notes folder:
+The notes folder holds the export, one folder per note:
 
 ```text
 ~/Documents/Whisper Notes/
-├── .whisper-notes-export          # export layout version, today "2"
-├── Grocery list 0B7D41A2.md       # a note in Uncategorized
+├── .whisper-notes-export                  # export layout version, today "3"
+├── Grocery list 0B7D41A2/                 # a note in Uncategorized, typed, with no audio
+│   └── Grocery list.md
 └── Work/
-    └── Recording 2026-12-18 1530 3F2A9C1E.md
+    └── Recording 2026-12-18 1530 3F2A9C1E/
+        ├── Recording 2026-12-18 1530.md
+        └── Recording 2026-12-18 1530.m4a  # AAC copy of the recording, mono, 32 kbit/s
 ```
 
-Each file is `<folder>/<title> <first 8 id characters>.md`. The id suffix makes the name unique, so two notes with the same title never share a file. Characters that macOS, Windows or Obsidian refuse are removed, which is why the title "Recording 2026-12-18 15:30" becomes `1530` in the file name. A file looks like this:
+A note's folder is `<folder>/<title> <first 8 id characters>/`. The id suffix makes the name unique, so two notes with the same title never share a folder, and the files inside carry the clean title. Characters that macOS, Windows or Obsidian refuse are removed, which is why the title "Recording 2026-12-18 15:30" becomes `1530` in the names. The `.m4a` is a copy: the WAV in Application Support stays the only file the app plays and transcribes, so nothing breaks when the user deletes, moves or renames files in the notes folder, or iCloud evicts them. It costs about 14 MB per hour of speech against 115 MB for the WAV. A Markdown file looks like this:
 
 ```markdown
 ---
@@ -450,6 +456,7 @@ date: 2026-12-18T14:30:00Z
 tags: ["work", "aws"]
 favorite: true
 duration: 113
+audio: "Recording 2026-12-18 1530.m4a"
 ---
 
 # Recording 2026-12-18 15:30
@@ -457,4 +464,10 @@ duration: 113
 The transcribed text.
 ```
 
-The export is one-way: the app writes these files and never reads them. A rebuild makes the folder match the database. It writes every note at its current path and deletes only file names the app itself creates: a note's current file name found at another path, and, when it migrates the older layout, the note's old `<title>.md`. Any other file stays, even one that carries a note's id, because the user may have renamed it, and another tool may share the vault. A copy the user moved without renaming keeps the app's file name, so the rebuild cannot tell it from a stale export and removes it. The app rebuilds at launch when `.whisper-notes-export` holds an older layout version, and whenever the user picks a new notes folder.
+The `audio` line appears only for a note with audio and names the copy next to the file, so Obsidian or a script can find it.
+
+The export is one-way: the app writes these files and never reads them. Each change of a note moves its own two files: a title edit renames the folder and both files, a move takes them to the other category folder, and a delete removes them. A note folder is removed only once nothing else is left in it, so a file the user put there stays, in the old folder.
+
+A rebuild makes the folder match the database. It writes every note at its current path and deletes only names the app itself created: the files of a note folder found at another path, whose audio copy moves to the current path, and, when it migrates an older layout, that layout's files. Layout 2 wrote `<folder>/<title> <first 8 id characters>.md`, and layout 1, which wrote no version file, `<folder>/<title>.md`. Any other file stays, even one that carries a note's id, because the user may have renamed it, and another tool may share the vault. A folder the user copied without renaming keeps the app's name, so the rebuild cannot tell it from a stale export and removes the app's files in it. The app rebuilds at launch when `.whisper-notes-export` holds another layout version, and whenever the user picks a new notes folder. At every launch it also queues the audio copies that are missing, such as those of an older layout or one a quit interrupted.
+
+Show in Finder, in a note's More menu or the list's context menu, opens the note's folder, writing it again first if the user deleted it. With several notes selected it selects their folders in Finder.

@@ -1,12 +1,12 @@
 # WhisperNotes
 
-Native macOS app (Swift/SwiftUI) for dictation notes: it records audio, transcribes it on the Mac, organizes notes in folders and tags, and exports them to Markdown. SQLite is the only source of truth; the Markdown export is one-way, app to file system.
+Native macOS app (Swift/SwiftUI) for dictation notes: it records audio, transcribes it on the Mac, organizes notes in folders and tags, and exports each one to its own folder, Markdown text with a compressed copy of its audio. SQLite is the only source of truth; the export is one-way, app to file system.
 
 - Build: `make build` · `make build-release` · `make app-bundle` (signed `.app`, through `Tools/build-app`). Test: `make test` (Swift Testing, no XCTest). Lint and format: `make lint` · `make format` (SwiftLint, SwiftFormat, 140 columns). Benchmark: `make bench`. Hooks: `make setup-dev-env`.
 - Run Swift tools only through `make` or `Tools/dev-env`. Without Xcode it picks an SDK that can expand SwiftUI macros and points SwiftLint at the Command Line Tools sourcekitd.
 - Pre-commit hooks and commitizen conventional-commit messages run on every commit. Run `make format` first: the SwiftFormat hook fails a commit when it reformats. Never `--no-verify`.
 - Platform: macOS 14+, Apple Silicon, Swift 6.1+ (Xcode 16.3+ or Command Line Tools).
-- Data: database, `Audio/` and `CohereBackend/` (venv, `worker.log`) in `~/Library/Application Support/WhisperNotes/`; Markdown in `~/Documents/Whisper Notes/` (set in Settings). Tests and tools never touch these: use temp folders and the injection points `Database(path:)` and `AppState(db:mdSync:)`.
+- Data: database, `Audio/` (the WAVs, the only audio the app plays and transcribes) and `CohereBackend/` (venv, `worker.log`) in `~/Library/Application Support/WhisperNotes/`; the notes folder `~/Documents/Whisper Notes/` (set in Settings) holds one folder per note with `<title>.md` and an AAC `<title>.m4a` copy, and the app never reads it. Tests and tools never touch these: use temp folders and the injection points `Database(path:)` and `AppState(db:notesFolder:)`.
 - One engine: Cohere Transcribe 2 (`CohereLabs/cohere-transcribe-2.0`) on `mlx-audio==0.6.12`, in a long-lived Python worker that the app owns. No VAD and no Hugging Face login. The backend is self-contained in `Sources/WhisperNotes/Resources/CohereBackend`; never reference the separate `italian-transcriber` project.
 - The backend pin lives in `requirements.txt`. The setup script stamps the venv with the hash of that file, and the app treats a different hash as "run setup again". Python always through `uv`; backend tests and benchmark are in `Tools/cohere-backend`.
 - A note is created on Stop, before transcription. Per-note transcription state is in memory only: a note with audio and empty text is "not transcribed".

@@ -1,6 +1,6 @@
 # WhisperNotes
 
-A Mac app that turns your voice into clean text notes, entirely on your Mac. Each note is saved as a Markdown file.
+A Mac app that turns your voice into clean text notes, entirely on your Mac. Each note is saved in its own folder, as a Markdown file next to a compressed copy of its audio.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-window-dark.png">
@@ -10,7 +10,7 @@ A Mac app that turns your voice into clean text notes, entirely on your Mac. Eac
 - A 6-second phrase becomes text in 0.13 s once the model is loaded.<sup>1</sup>
 - The model, Cohere Transcribe 2, ranks first for Italian on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) with a 2.56% word error rate.<sup>2</sup> It covers [14 languages](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
 - No account, no cloud, no telemetry. The network is used only to install the transcription engine and download the model.
-- Notes are plain Markdown files in a folder you choose, readable by Obsidian or any editor.
+- Each note is a folder you can browse in Finder: plain Markdown, readable by Obsidian or any editor, and the audio as a small `.m4a`.
 
 <sub>1. MacBook Pro M4 Pro, 48 GB, median of 3 runs, 2026-12-18 ([details](docs/ARCHITECTURE.md#containers)). 2. Italian table, read on 2026-12-18.</sub>
 
@@ -40,11 +40,11 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
    </picture>
 
 2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.87 s.<sup>1</sup>
-3. Edit, tag and file the note. The app writes it to a Markdown file, with its metadata on top.
+3. Edit, tag and file the note. The app writes it to the note's folder: a Markdown file with its metadata on top, and the audio. Show in Finder, in the note's ⋯ menu, opens that folder.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/markdown-file-dark.png">
-  <img src="docs/images/markdown-file-light.png" alt="The Markdown file of a note: YAML front matter with id, date, tags, favorite and duration, then the title and the text" width="640">
+  <img src="docs/images/markdown-file-light.png" alt="The Markdown file of a note in its folder: YAML front matter with id, date, tags, favorite, duration and the audio file, then the title and the text" width="640">
 </picture>
 
 ## Features
@@ -57,7 +57,7 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
 - A personal vocabulary for recurring mis-hearings: if the model writes "AVS" for "AWS", add the pair once.
 - Clean text without fillers, or verbatim text.
 - Folders, colored tags and favorites.
-- Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, export or delete them together.
+- Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, show in Finder or delete them together.
 - Search that ignores case and accents: "perche" finds "perché".
 - A recording cut short by a crash comes back as a note at the next launch.
 
@@ -89,9 +89,9 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
 | Recordings, one WAV per note | `~/Library/Application Support/WhisperNotes/Audio/` |
 | Transcription engine and its log | `~/Library/Application Support/WhisperNotes/CohereBackend/` |
 | Model | Hugging Face cache, `~/.cache/huggingface/hub/` by default |
-| Markdown files | `~/Documents/Whisper Notes/`, changed in Settings |
+| Notes folder, one folder per note with its Markdown and an `.m4a` copy of the audio, about 14 MB per hour | `~/Documents/Whisper Notes/`, changed in Settings |
 
-The database is the source of truth. The app writes the Markdown files and never reads them back, so an edit made in Obsidian does not reach the app.
+The database is the source of truth. The app writes the notes folder and never reads it back, so an edit made in Obsidian does not reach the app, and deleting a file there loses nothing.
 
 </details>
 

@@ -24,7 +24,7 @@ Keyboard shortcuts (defined in `AppCommands.swift`):
 
 Actions that modify `@FocusState` from menu commands use a counter-trigger (`searchFocusTrigger += 1`), never a boolean — avoids `@FocusState` race conditions.
 
-Selection: the notes list is `List(selection: $state.selectedNoteIds)`, so Shift-click, Cmd-click and Cmd+A come from the system table; `onCommand(selectAll)` is the fallback. The context menu acts on the clicked selection (`contextMenu(forSelectionType:)`), and the detail pane shows `MultipleSelectionView` with the batch actions when more than one note is selected. Note actions (`NoteActions`) take a set of ids, so one menu serves one note and many.
+Selection: the notes list is `List(selection: $state.selectedNoteIds)`, so Shift-click, Cmd-click and Cmd+A come from the system table; `onCommand(selectAll)` is the fallback. The context menu acts on the clicked selection (`contextMenu(forSelectionType:)`), and the detail pane shows `MultipleSelectionView` with the batch actions when more than one note is selected. Note actions (`NoteActions`) take a set of ids, so one menu serves one note and many. `ShowInFinderButton` is the one way to a note's files, in the More menu, the context menu and the multiple-selection pane: one note opens its folder, several are selected in Finder. There is no separate Export: the notes folder is the export.
 
 Liquid Glass (`GlassStyle.swift`): the only place that calls glass APIs, each behind `if #available(macOS 26, *)` with a material fallback on 14 and 15. Glass goes only on controls that float over content (the Record button, the player bar), never on content and never glass on glass. Only the Record button is tinted (red). `withoutGlass()` forces the fallback; the screenshot suite uses it, because glass draws nothing off screen. Do not use APIs that exist only in the macOS 27 SDK while the build uses the 26.5 SDK.
 
@@ -48,7 +48,7 @@ Recording UI:
 Transcription state UI: the list row and the detail view show a spinner, "Downloading the speech model", or the error with Retry (Open Settings when the speech model is not ready). The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
 
 Settings UI:
-- Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `MarkdownSync` creates its folder and a typed path would create one per keystroke; a new folder receives every note.
+- Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `NotesFolder` creates its folder and a typed path would create one per keystroke; a new folder receives every note.
 - The Speech Model section speaks plain words and says "speech model", never backend, venv or setup: one status line with one action per state (Download, Update, Try Again), the install phase taken from the real output, a failure cause with its single next step (the uv command with Copy only when uv is missing), then the model facts from `SpeechModel`. Reinstall, the logs and the Terminal command sit under Troubleshooting, collapsed unless the install failed.
 - Vocabulary rows save on Enter, on focus change and when the row disappears; an invalid edit returns to the saved value with the reason below the row.
 
