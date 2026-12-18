@@ -1,6 +1,6 @@
 # Cohere Transcribe Engine & Recording Smoke Test
 
-> Chronicle: 0006__2026-07-06__cohere-transcribe-engine-and-recording-smoke-test.md
+> Chronicle: 2026-07-06__cohere-transcribe-engine-and-recording-smoke-test.md
 > Status: Completed
 
 ## Context

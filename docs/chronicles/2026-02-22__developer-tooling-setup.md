@@ -1,6 +1,6 @@
 # Developer Tooling Setup — Pre-commit, Makefile, SwiftLint, SwiftFormat
 
-> Chronicle: 0002__2026-02-22__developer-tooling-setup.md
+> Chronicle: 2026-02-22__developer-tooling-setup.md
 > Status: Completed
 
 ## Context

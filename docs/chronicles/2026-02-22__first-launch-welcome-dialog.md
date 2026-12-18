@@ -1,6 +1,6 @@
 # First-Launch Welcome Dialog (Apple-Style)
 
-> Chronicle: 0005__2026-02-22__first-launch-welcome-dialog.md
+> Chronicle: 2026-02-22__first-launch-welcome-dialog.md
 > Status: Completed
 
 ## Context

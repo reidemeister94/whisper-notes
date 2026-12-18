@@ -17,8 +17,8 @@
 ## Plans
 | # | Date | Title | Status | WHY |
 |---|------|-------|--------|-----|
-| 0001 | 2026-04-06 | [Voxtral realtime STT migration (implementation)](plans/archive/0001__2026-04-06__implementation_plan__voxtral-realtime-stt.md) | dropped 2026-12-06, archived | 0001 research |
+| 0001 | 2026-04-06 | [Voxtral realtime STT migration (implementation)](plans/archive/2026-04-06__voxtral-realtime-stt.md) | dropped 2026-12-06, archived | 0001 research |
 | — | 2026-12-06 | [Cohere on MLX as the only engine](plans/2026-12-06__cohere-mlx-single-engine.md) | active | 2026-12-06 chronicle |
-| 0001 | 2026-04-06 | [Voxtral realtime STT (research)](plans/archive/0001__research.md) | archived | — |
+| 0001 | 2026-04-06 | [Voxtral realtime STT (research)](plans/archive/2026-04-06__research__voxtral-realtime-stt.md) | archived | — |
 
 > ⚠️ Duplicate `0001` prefix in `docs/plans/` (research + implementation are a deliberate pair). Not renumbered by `--clean`; run `/resolve-merge` if a unique sequence is wanted.

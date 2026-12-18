@@ -1,6 +1,6 @@
 # Sidebar Folder Not Appearing After Creation
 
-> Chronicle: 0004__2026-02-22__sidebar-folder-not-appearing.md
+> Chronicle: 2026-02-22__sidebar-folder-not-appearing.md
 > Status: Completed
 
 ## Context

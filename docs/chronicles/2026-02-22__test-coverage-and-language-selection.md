@@ -1,6 +1,6 @@
 # Test Coverage & Language Selection Feature
 
-> Chronicle: 0001__2026-02-22__test-coverage-and-language-selection.md
+> Chronicle: 2026-02-22__test-coverage-and-language-selection.md
 > Status: Completed
 
 ## Context

@@ -1,6 +1,6 @@
 # macOS Keyboard Shortcuts & Drag-and-Drop
 
-> Chronicle: 0003__2026-02-22__macos-shortcuts-and-drag-drop.md
+> Chronicle: 2026-02-22__macos-shortcuts-and-drag-drop.md
 > Status: Completed
 
 ## Context

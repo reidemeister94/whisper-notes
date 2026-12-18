@@ -1,6 +1,6 @@
 # Fix CI lint failure: split AppState + strict pre-commit
 
-> Chronicle: 0007__2026-07-06__appstate-lint-split-and-strict-precommit.md
+> Chronicle: 2026-07-06__appstate-lint-split-and-strict-precommit.md
 > Status: Completed
 
 ## Context

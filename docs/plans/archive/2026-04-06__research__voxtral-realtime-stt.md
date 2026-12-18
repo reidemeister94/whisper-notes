@@ -1,6 +1,6 @@
 # Research: Replace whisper.cpp with Voxtral Mini 4B Realtime for Streaming STT
 
-Related plan: 0001__2026-04-06__implementation_plan__voxtral-realtime-stt.md
+Related plan: 2026-04-06__voxtral-realtime-stt.md
 
 ## Selected Approach
 
