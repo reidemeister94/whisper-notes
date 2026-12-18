@@ -1,154 +1,124 @@
-<div align="center">
+---
+type: entrypoint
+description: What WhisperNotes is, how to install and set it up, how to use it, and where it keeps your data.
+---
 
 # WhisperNotes
 
-**Local-first voice transcription for macOS.**
-Record, transcribe, and organize — entirely on your Mac. No uploads, no subscription, no telemetry.
-
-[![CI](https://github.com/reidemeister94/whisper-notes/actions/workflows/ci.yml/badge.svg)](https://github.com/reidemeister94/whisper-notes/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-brightgreen.svg)](https://www.apple.com/macos/sonoma/)
-[![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange.svg)](https://swift.org)
-
-</div>
-
-<br/>
+WhisperNotes is a Mac app that records your voice and turns it into searchable text notes. The transcription runs on your Mac with the open Cohere Transcribe 2 model, so your audio never leaves the machine.
 
 <p align="center">
-  <img src="docs/images/hero.png" alt="WhisperNotes main window" width="720"/>
+  <img src="docs/images/hero.png" alt="WhisperNotes main window with folders, tags, the note list and a transcribed note" width="720"/>
 </p>
 
-A native Swift/SwiftUI app that turns audio into searchable, organized notes with [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026), running locally on Apple Silicon through MLX. No Electron, no web views, no cloud.
+## What it does
 
----
+- **Record and get text.** Press ⌘N, speak, click Stop. The note appears in your list at once, and its text follows moments later. On a MacBook Pro M4 Pro, a 113-second recording took 1.87 s to transcribe once the model was loaded.
+- **Never lose a recording.** The audio is saved before transcription starts. If transcription fails, or you quit meanwhile, the note keeps its audio and offers a Transcribe button. A recording cut short by a crash becomes a new note at the next launch.
+- **Import audio files.** Drop audio or video files on the note list, or use File > Import Audio. Each file becomes a note and is transcribed like a recording.
+- **Listen back.** Each note with audio has a player above its text, with a 10-second skip back and 1x, 1.5x or 2x speed.
+- **Transcribe again.** Any note with audio can be transcribed again, for example in another language. The app asks before it replaces existing text.
+- **14 languages.** Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. You choose a default and can change it for a single recording. The app always tells the model which language to expect, and the "Italian default" entry means Italian.
+- **Clean or verbatim text.** Clean drops fillers and repetitions. Verbatim keeps every word as spoken.
+- **Your own vocabulary.** If the model writes "AVS" whenever you say "AWS", add that pair in Settings. Every new transcription then writes it your way.
+- **Organize.** Folders, colored tags, favorites, and smart lists: All Transcriptions, Favorites, Recent (last 7 days) and Uncategorized. Drag a note onto a folder to move it.
+- **Search.** The search box looks in titles and text, and ignores case and accents: "perche" finds "perché".
+- **Edit in place.** Your changes are saved 3 seconds after you stop typing, and at once when you switch note or quit.
+- **Markdown export.** Every note is also written as a Markdown file with YAML front matter, so the notes folder works as an Obsidian vault.
 
-## Why WhisperNotes?
-
-Most transcription tools send your audio to someone else's server. WhisperNotes doesn't — recording, storage, and transcription all run on your Mac.
-
-- **Private by default** — Your audio never leaves the machine. Only optional model downloads touch the network.
-- **Native & fast** — Pure SwiftUI. Instant launch, light on resources.
-- **Free & open source** — MIT licensed. No limits, no premium tier.
-- **Obsidian-ready** — Every note is auto-saved as Markdown with YAML frontmatter. Point Obsidian at the folder and you're done.
-
----
-
-## Features
-
-- **Accurate local transcription** — Cohere Transcribe 03-2026 on MLX. On the Hugging Face Open ASR Leaderboard (December 2026) it has the lowest Italian word error rate among open models: 2.99%.
-- **No invented text** — A voice activity detector (Silero) passes only speech to the model, so silence and steady background noise do not turn into words. Voices from a TV or radio still do.
-- **One-click recording** — Animated recording indicator and a running timer; the text arrives a few seconds after you stop.
-- **Guided first launch** — A welcome screen and language setup get you recording in minutes.
-- **Per-recording language** — Set a default or override it per recording. Cohere supports 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, Vietnamese.
-- **Organize everything** — Custom folders, color-coded tags, favorites, full-text search, and drag-and-drop between folders.
-- **Smart folders** — All, Favorites, Recent (last 7 days), and Uncategorized — always up to date.
-- **Edit in place** — Change titles and transcription text inline, with autosave.
-- **Markdown sync** — Every save writes a `.md` with YAML frontmatter. SQLite stays the source of truth.
-- **Keyboard-driven** — `⌘N` record · `⇧⌘N` new folder · `⌘S` save · `⌘F` search · `⌘D` favorite.
-
-<p align="center">
-  <img src="docs/images/features.png" alt="Recording and organization" width="580"/>
-  <br/>
-  <img src="docs/images/markdown-export.png" alt="Markdown files in Finder" width="620"/>
-</p>
-
----
-
-## Quick Start
-
-### 1. Build WhisperNotes
-
-```bash
-git clone https://github.com/reidemeister94/whisper-notes.git
-cd whisper-notes
-make app-bundle
-
-# Optional: copy to Applications
-cp -r WhisperNotes.app /Applications/
-```
-
-> **First launch:** Right-click the app → **Open** to bypass Gatekeeper (the build is unsigned).
-
-### 2. Set up the transcription backend
-
-Open **Settings** (`⌘,`) and run the setup command shown there, once. It uses `uv` to install MLX-Audio into `~/Library/Application Support/WhisperNotes/CohereBackend/venv`. The model (about 4 GB) downloads from Hugging Face on the first transcription; it is gated, so accept its terms on Hugging Face and run `hf auth login` once.
-
-| Setting | Description | Default |
-|---------|-------------|---------|
-| Transcription language | Language passed to Cohere, which does not detect it | Italian |
-| Notes folder | Where Markdown files are saved | `~/Documents/Whisper Notes/` |
-
-On a MacBook Pro M4 Pro, a 4-minute Italian memo transcribes in about 5.2 s with about 4.3 GB of memory.
-
----
+The app uses Cohere Transcribe 2 because it ranks first in the Italian table of the [Hugging Face Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard), with a 2.56% word error rate (read on 2026-12-18). The model is free under the Apache 2.0 licence and needs no account.
 
 ## Requirements
 
-- **macOS 14.0+** (Sonoma)
-- **Apple Silicon** (M1/M2/M3/M4)
-- **Xcode 16.3+ or the Command Line Tools** (Swift 6.1+, to build from source)
-- **[uv](https://docs.astral.sh/uv/)** and Hugging Face access to `CohereLabs/cohere-transcribe-03-2026`
+- A Mac with Apple Silicon and macOS 14 Sonoma or later.
+- About 4.3 GB of disk for the model, downloaded once, plus about 2 MB per minute of recorded audio.
+- About 4.5 GB of free memory while transcribing. The app gives it back after 5 idle minutes.
+- To build the app: Swift 6.1 or later, from the Command Line Tools or Xcode 16.3 or later.
+- [uv](https://docs.astral.sh/uv/), to install the transcription backend.
+- An internet connection, only for the one-time setup.
 
----
+## Install and first run
 
-## Architecture
+1. Build the app and copy it to Applications.
 
-Native SwiftUI shell; transcription runs in a local Python subprocess.
+   ```bash
+   xcode-select --install   # skip if Xcode or the Command Line Tools are already installed
+   brew install uv
+   git clone https://github.com/reidemeister94/whisper-notes.git
+   cd whisper-notes
+   make app-bundle
+   cp -R WhisperNotes.app /Applications/
+   open /Applications/WhisperNotes.app
+   ```
 
-- **Single state object** — One `AppState` `ObservableObject` drives the app.
-- **SQLite + WAL** — Fast concurrent reads, reliable persistence, batch tag queries.
-- **Markdown sync** — Every save writes a `.md` with YAML frontmatter (SQLite is authoritative; sync is one-way, app → filesystem).
-- **Transcription backend** — the bundled `cohere_transcribe.py` runs Cohere Transcribe with MLX-Audio in its own venv.
+   The build is signed ad hoc, not by a registered developer. If macOS refuses to open it, go to System Settings > Privacy & Security and click Open Anyway.
 
-See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and the database schema.
+2. Click Continue on the welcome screen, pick your main language and click Get Started.
 
-### Data locations
+3. Set up transcription. Open Settings with ⌘, and click **Run Setup** in the Transcription section. Setup installs a private Python environment with uv, then downloads the model from Hugging Face. Its output scrolls in Settings and ends with "Setup finished". The status line then reads "Ready to transcribe."
+
+   Below the button, Settings also shows the same command with a Copy button, if you prefer to run it in Terminal. After an app update the status may say the backend is out of date: click Run Setup again.
+
+You can record before setup is done. The recording sheet then shows a warning, and the note keeps its audio until you transcribe it.
+
+## How to use it
+
+1. Press ⌘N, or click the red microphone above the note list. The recording sheet proposes a title such as "Recording 2026-12-18 15:30". Pick a folder, or create one from the same menu, and change the language if needed.
+2. Click the red circle to start. A timer runs and a five-bar meter shows the input level. If the input stays silent for 3 seconds, the sheet asks you to check the input device. Plugging in headphones while you record does not stop the recording.
+3. Click the circle again to stop. The sheet closes and the new note shows "Transcribing…". If setup did not download the model, the first transcription does it and says so. The text stays read-only until it arrives.
+4. Edit the title and text, add tags, mark favorites. To transcribe again, open the ⋯ menu of the note and choose Transcribe Again.
+
+Silence and steady noise give no text: in the backend benchmark, 60 s of pink noise produced 0 words. The note then says "No speech detected in the recording." and offers Retry.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⌘N | New recording |
+| ⇧⌘N | New folder |
+| ⇧⌘I | Import audio files |
+| ⌘S | Save the note now |
+| ⌘⌫ | Delete the selected note or folder, after a confirmation |
+| ⌘F | Search |
+| ⌘D | Add to or remove from Favorites |
+| ⌘, | Settings |
+| Space | Play or pause, when the player has focus |
+
+## Where your data lives
 
 | What | Where |
-|------|-------|
-| Database & audio | `~/Library/Application Support/WhisperNotes/` |
-| Markdown | `~/Documents/Whisper Notes/` (configurable) |
+|---|---|
+| Notes database | `~/Library/Application Support/WhisperNotes/whisper-notes.db` |
+| Recordings, one 16 kHz mono WAV per note | `~/Library/Application Support/WhisperNotes/Audio/` |
+| Transcription environment and its log | `~/Library/Application Support/WhisperNotes/CohereBackend/` |
+| Model | Hugging Face cache, `~/.cache/huggingface/hub/` by default |
+| Markdown export | `~/Documents/Whisper Notes/`, changed in Settings > Storage |
 
----
+The database is the source of truth. The Markdown files are a copy that the app writes and never reads back, so an edit made in Obsidian does not reach the app. Each file is named after the note title plus the first 8 characters of its id, such as `Team meeting 3F2A9C1E.md`, inside a subfolder named after the note's folder. Deleting a note also deletes its recording and its Markdown file. When you choose a new notes folder, the app writes every note into it and leaves the old files where they are.
+
+## Privacy
+
+Everything happens on your Mac. Recording, transcription, search and storage need no network and no account, and the app sends no telemetry. The network is used only during setup: uv downloads Python 3.12 if needed and the MLX-Audio packages, and the model comes from Hugging Face. After that, the model loads from the local cache without any network call.
+
+## Troubleshooting
+
+**"Transcription is not set up yet" or "out of date".** Open Settings and click Run Setup. If the log says "uv not found", run `brew install uv` and try again.
+
+**The meter stays flat, or the sheet says "Microphone access denied".** Allow WhisperNotes in System Settings > Privacy & Security > Microphone. If access is allowed but the input is silent, choose the right input in System Settings > Sound.
+
+**A note shows a transcription error.** Click Retry in the note. If the message says the backend stopped, the details are in `~/Library/Application Support/WhisperNotes/CohereBackend/worker.log`, which keeps the output of the last worker.
 
 ## Development
 
 ```bash
-make build               # Debug build
-make build-release       # Release build
-make test                # Run all tests
-
-make setup-dev-env       # Install SwiftLint, SwiftFormat, pre-commit hooks
-make lint                # Run SwiftLint
-make format              # Run SwiftFormat
+make setup-dev-env   # SwiftLint, SwiftFormat, pre-commit and commitizen hooks
+make build
+make test
+make lint
 ```
 
-See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for code style and PR guidelines.
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) covers tests, benchmarks, commits and the backend. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app works inside. Please follow the [code of conduct](.github/CODE_OF_CONDUCT.md).
 
----
+## Licence
 
-## Troubleshooting
-
-| Problem | Fix |
-|---------|-----|
-| "Python executable not found" | Settings → run the setup command. |
-| Transcription timeout | The backend stops after 900 s. A 4-minute memo takes about 5.2 s, so check that the model downloaded. |
-| Empty note after recording | The voice detector found no speech: check the microphone input level. |
-| No audio input | Grant microphone access in System Settings → Privacy & Security → Microphone. |
-| App won't open | Right-click → **Open** on first launch to bypass Gatekeeper. |
-| Cohere model access error | Accept the model terms on Hugging Face and run `hf auth login`. |
-
----
-
-## Contributing
-
-Contributions are welcome — see [CONTRIBUTING.md](docs/CONTRIBUTING.md) for setup, commit conventions, and how to open a PR.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
-
-## Acknowledgments
-
-- [Cohere Transcribe](https://huggingface.co/CohereLabs/cohere-transcribe-03-2026)
-- [MLX-Audio](https://github.com/Blaizzy/mlx-audio) and [Silero VAD](https://github.com/snakers4/silero-vad)
+MIT, see [LICENSE](LICENSE). The transcription uses [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (Apache 2.0) through [MLX-Audio](https://github.com/Blaizzy/mlx-audio).
