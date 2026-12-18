@@ -7,7 +7,9 @@ protocol CaptureRecorder: ObservableObject where ObjectWillChangePublisher == Ob
     var isRecording: Bool { get }
     var elapsedTime: TimeInterval { get }
     var permissionDenied: Bool { get }
+    var isAwaitingPermission: Bool { get }
     var errorMessage: String? { get }
+    var onSegment: (@MainActor ([Float]) -> Void)? { get set }
     var isRecordingPublisher: Published<Bool>.Publisher { get }
     var interruptedRecordingPublisher: Published<Recording?>.Publisher { get }
     func startRecording()
@@ -31,16 +33,43 @@ enum QuickCaptureStatus { case idle, recording, transcribing }
 /// The short sounds that confirm a capture without a window.
 enum QuickCaptureCue { case start, stop, failure }
 
-/// Owns the app's one recorder. The global shortcut and the menu bar record without a window; the recording
-/// sheet shows the same recorder, so the two can never record at once. Each take starts on a fresh recorder,
-/// as each sheet used to, so no error or permission state from an earlier take lingers.
+/// The title, folder and language the recording sheet sets for its take. Read when the take is saved, so edits made
+/// while recording count. A take with no sheet on screen gets a dated title, no folder and the app's language.
+@MainActor
+final class TakeOptions: ObservableObject {
+    @Published var title = TakeOptions.title(at: Date())
+    @Published var folderId: UUID?
+    /// The name typed for a new folder; nil when none is being created.
+    @Published var newFolderName: String?
+    @Published var language: String?
+
+    static func title(at date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return "Recording \(formatter.string(from: date))"
+    }
+
+    /// Creates the typed folder and selects it. Called on Enter and when the take is saved, whoever stops it.
+    func commitNewFolder(in state: AppState) {
+        guard let name = newFolderName, !name.isEmpty else { return }
+        folderId = state.createFolder(name: name).id
+        newFolderName = nil
+    }
+}
+
+/// Runs every take, whether the global shortcut, the menu bar or the recording sheet starts or stops it, on the
+/// app's one recorder, so two takes can never run at once. The sheet only supplies the options of the take and
+/// shows its state and live preview.
 @MainActor
 final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     static var microphoneDeniedMessage: String {
         "Microphone access is off. Allow WhisperNotes in System Settings > Privacy & Security > Microphone."
     }
 
-    @Published private(set) var recorder: Recorder
+    let recorder: Recorder
+    /// The draft text of the take the sheet shows; nil without a sheet or a ready backend, so a take with no sheet
+    /// sends no preview request.
+    @Published private(set) var preview: LivePreview?
     @Published var shortcut: HotKeyShortcut? {
         didSet {
             defaults?.set(HotKeyShortcut.encode(shortcut), forKey: "quickCaptureShortcut")
@@ -59,50 +88,35 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
 
     /// macOS refused the shortcut, usually because another app holds it.
     @Published private(set) var shortcutRefused = false
-    /// Why the last capture has no note or no text; cleared by the next one.
+    /// Why the last take has no note or no text; cleared by the next one.
     @Published private(set) var captureProblem: String?
-    /// Counts presses made while the sheet is open; the sheet toggles on each, so its title, folder and language apply.
-    @Published private(set) var sheetToggleRequests = 0
 
     private unowned let appState: AppState
     private let defaults: UserDefaults?
-    private let makeRecorder: () -> Recorder
     private let play: (QuickCaptureCue) -> Void
     private let copy: (String) -> Void
-    /// Notes this capture saved whose text has not arrived yet.
+    /// The options of the sheet on screen, if any.
+    private var sheet: TakeOptions?
+    /// Takes saved with no sheet whose text has not arrived yet; their text goes to the clipboard.
     private var awaitingText: Set<UUID> = []
     private var subscriptions: Set<AnyCancellable> = []
-    private var recorderSubscriptions: Set<AnyCancellable> = []
     private var hotKey: GlobalHotKey?
-    /// Set from a start until recording begins. While the first-use microphone prompt is open, another press or a
-    /// new recorder would let the answer start a recorder nobody owns, leaving the microphone on.
-    private var startRequested = false
 
     init(
         appState: AppState,
         defaults: UserDefaults?,
-        makeRecorder: @escaping () -> Recorder,
+        recorder: Recorder,
         play: @escaping (QuickCaptureCue) -> Void = QuickCaptureFeedback.play,
         copy: @escaping (String) -> Void = QuickCaptureFeedback.copy
     ) {
         self.appState = appState
         self.defaults = defaults
-        self.makeRecorder = makeRecorder
+        self.recorder = recorder
         self.play = play
         self.copy = copy
-        recorder = makeRecorder()
         shortcut = HotKeyShortcut.decode(defaults?.data(forKey: "quickCaptureShortcut"))
         copiesText = defaults?.object(forKey: "copyQuickCaptureText") as? Bool ?? true
-        observeRecorder()
-        appState.$transcriptionStates
-            .sink { [weak self] in self?.settle($0) }
-            .store(in: &subscriptions)
-        appState.$showRecording
-            .sink { [weak self] opening in
-                guard let self, opening, !recorder.isRecording, !isAwaitingPermission else { return }
-                replaceRecorder()
-            }
-            .store(in: &subscriptions)
+        observe()
     }
 
     var status: QuickCaptureStatus {
@@ -115,31 +129,37 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         return recorder.errorMessage ?? captureProblem
     }
 
-    private var isAwaitingPermission: Bool {
-        startRequested && !recorder.isRecording && problem == nil
-    }
-
     var lastTranscribedNote: Transcription? {
         appState.transcriptions.first { !$0.content.isEmpty }
     }
 
-    static func title(at date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return "Recording \(formatter.string(from: date))"
-    }
-
-    /// The shortcut and the menu bar's Start/Stop.
+    /// Starts or stops the take: the shortcut, the menu bar and the sheet's record button all call it.
     func toggle() {
-        if isAwaitingPermission {
-            return
-        } else if appState.showRecording {
-            sheetToggleRequests += 1
-        } else if recorder.isRecording {
+        if recorder.isRecording {
             stop()
-        } else {
+        } else if !recorder.isAwaitingPermission {
             start()
         }
+    }
+
+    /// The sheet appeared: its options apply to the take from now on, including one already running.
+    func showSheet(_ options: TakeOptions) {
+        sheet = options
+        appState.recordingSheetOpened()
+        if recorder.isRecording {
+            startPreview()
+        }
+    }
+
+    /// The sheet disappeared. It cannot be dismissed while recording; if it disappears anyway, the take is saved.
+    func sheetClosed(_ options: TakeOptions) {
+        // A sheet reopened at once may appear before the old one disappears.
+        guard sheet === options else { return }
+        if recorder.isRecording {
+            stop()
+        }
+        sheet = nil
+        preview = nil
     }
 
     func copyText(of note: Transcription) {
@@ -158,11 +178,10 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     }
 
     private func start() {
-        replaceRecorder()
         captureProblem = nil
         appState.recordingSheetOpened()
+        startPreview()
         recorder.startRecording()
-        startRequested = true
         if problem != nil {
             play(.failure)
         }
@@ -177,13 +196,33 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     }
 
     private func save(_ recording: Recording) {
-        appState.saveRecording(recording, title: Self.title(at: Date()), folderId: nil, language: nil)
+        preview?.stop()
+        let title = sheet.map { $0.title.isEmpty ? "Untitled Recording" : $0.title } ?? TakeOptions.title(at: Date())
+        sheet?.commitNewFolder(in: appState)
+        let isQuickCapture = sheet == nil
+        appState.saveRecording(recording, title: title, folderId: sheet?.folderId, language: sheet?.language)
         guard let id = appState.transcriptions.first(where: { $0.audioFilename == recording.url.lastPathComponent })?.id else {
             captureProblem = appState.errorMessage ?? "The recording could not be saved."
             return
         }
-        awaitingText.insert(id)
-        settle(appState.transcriptionStates)
+        if isQuickCapture {
+            awaitingText.insert(id)
+            settle(appState.transcriptionStates)
+        }
+    }
+
+    /// Weak: `AppState` owns this capture, which owns the preview, so a strong capture would keep all three alive.
+    private func startPreview() {
+        guard sheet != nil, appState.backendStatus.isReady else {
+            preview = nil
+            return
+        }
+        let preview = LivePreview()
+        preview.start { [weak self] url in
+            guard let self else { throw CancellationError() }
+            return try await appState.transcribePreview(of: url, language: sheet?.language)
+        }
+        self.preview = preview
     }
 
     /// Reads `states` rather than `appState.transcriptionStates`: `@Published` reports a change before storing it.
@@ -199,34 +238,23 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         }
     }
 
-    private func replaceRecorder() {
-        recorder = makeRecorder()
-        observeRecorder()
-    }
-
-    private func observeRecorder() {
-        recorderSubscriptions = []
+    private func observe() {
+        appState.$transcriptionStates
+            .sink { [weak self] in self?.settle($0) }
+            .store(in: &subscriptions)
         recorder.objectWillChange
             .sink { [weak self] in self?.objectWillChange.send() }
-            .store(in: &recorderSubscriptions)
+            .store(in: &subscriptions)
         recorder.isRecordingPublisher
             .dropFirst()
             .removeDuplicates()
-            .sink { [weak self] recording in
-                if recording {
-                    self?.startRequested = false
-                }
-                self?.play(recording ? .start : .stop)
-            }
-            .store(in: &recorderSubscriptions)
-        // With the sheet open, the sheet saves an interrupted recording with its own title and folder.
+            .sink { [weak self] in self?.play($0 ? .start : .stop) }
+            .store(in: &subscriptions)
         recorder.interruptedRecordingPublisher
             .compactMap { $0 }
-            .sink { [weak self] recording in
-                guard let self, !appState.showRecording else { return }
-                save(recording)
-            }
-            .store(in: &recorderSubscriptions)
+            .sink { [weak self] in self?.save($0) }
+            .store(in: &subscriptions)
+        recorder.onSegment = { [weak self] in self?.preview?.add($0) }
     }
 }
 

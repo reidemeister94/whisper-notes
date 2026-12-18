@@ -3,7 +3,8 @@ import Foundation
 import Testing
 @testable import WhisperNotesLib
 
-/// Answers like `AudioRecorder` without a microphone: each start succeeds, is denied or fails as configured.
+/// Answers like `AudioRecorder` without a microphone: each start records, is denied, fails or opens the prompt,
+/// as `start` says at that moment.
 @MainActor
 final class FakeRecorder: CaptureRecorder {
     enum Start { case records, denied, fails, asksPermission }
@@ -11,8 +12,10 @@ final class FakeRecorder: CaptureRecorder {
     @Published private(set) var isRecording = false
     @Published private(set) var elapsedTime: TimeInterval = 0
     @Published private(set) var permissionDenied = false
+    @Published private(set) var isAwaitingPermission = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var interruptedRecording: Recording?
+    var onSegment: (@MainActor ([Float]) -> Void)?
 
     var isRecordingPublisher: Published<Bool>.Publisher {
         $isRecording
@@ -23,30 +26,42 @@ final class FakeRecorder: CaptureRecorder {
     }
 
     private let directory: URL
-    private let start: Start
+    var start = Start.records
     var duration: TimeInterval = 4
+    private(set) var prompts = 0
 
-    init(directory: URL, start: Start) {
+    init(directory: URL) {
         self.directory = directory
-        self.start = start
     }
 
     func startRecording() {
+        guard !isRecording, !isAwaitingPermission else { return }
+        errorMessage = nil
+        interruptedRecording = nil
+        permissionDenied = false
         switch start {
         case .records: isRecording = true
         case .denied: permissionDenied = true
         case .fails: errorMessage = "Could not start the microphone."
-        case .asksPermission: break
+        case .asksPermission:
+            prompts += 1
+            isAwaitingPermission = true
         }
     }
 
     /// The user answers the microphone prompt.
     func answerPrompt(granted: Bool) {
+        isAwaitingPermission = false
         if granted {
             isRecording = true
         } else {
             permissionDenied = true
         }
+    }
+
+    /// A finished speech segment, as the writer hands it on.
+    func emitSegment() {
+        onSegment?([Float](repeating: 0.1, count: 16000))
     }
 
     func stopRecording() -> Recording? {
@@ -70,7 +85,6 @@ final class QuickCaptureTests {
     let workers = FakeWorkers()
     let defaults: UserDefaults
     let appState: AppState
-    var nextStart = FakeRecorder.Start.records
     var cues: [QuickCaptureCue] = []
     var copied: [String] = []
     var held: [FakeRequest] = []
@@ -81,11 +95,12 @@ final class QuickCaptureTests {
         appState = try AppStateTranscriptionTests.makeAppState(in: temp, workers: workers, stamp: .matching)
     }
 
-    private func makeCapture() -> QuickCapture<FakeRecorder> {
-        QuickCapture(
-            appState: appState,
+    private func makeCapture(for state: AppState? = nil) -> QuickCapture<FakeRecorder> {
+        let state = state ?? appState
+        return QuickCapture(
+            appState: state,
             defaults: defaults,
-            makeRecorder: { [unowned self] in FakeRecorder(directory: appState.db.audioDirectory, start: nextStart) },
+            recorder: FakeRecorder(directory: state.db.audioDirectory),
             play: { [unowned self] in cues.append($0) },
             copy: { [unowned self] in copied.append($0) }
         )
@@ -99,6 +114,14 @@ final class QuickCaptureTests {
                 worker.answer(request, text: "")
             }
         }
+    }
+
+    private func sheet(title: String = "Standup", folderId: UUID? = nil, language: String? = nil) -> TakeOptions {
+        let options = TakeOptions()
+        options.title = title
+        options.folderId = folderId
+        options.language = language
+        return options
     }
 
     // MARK: - Press, speak, press
@@ -127,9 +150,24 @@ final class QuickCaptureTests {
         #expect(capture.problem == nil)
     }
 
+    /// The shortcut once worked a single time per launch: the second take never started.
+    @Test func everyTwoPressesSaveANote() async {
+        let capture = makeCapture()
+
+        capture.toggle()
+        capture.toggle()
+        await eventually { appState.transcriptionStates.isEmpty }
+        capture.toggle()
+        #expect(capture.status == .recording)
+        capture.toggle()
+
+        #expect(appState.transcriptions.count == 2)
+        #expect(cues == [.start, .stop, .start, .stop])
+    }
+
     @Test func theTitleIsRecordingWithDateAndTime() throws {
         let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 9, minute: 5)))
-        #expect(QuickCapture<FakeRecorder>.title(at: date) == "Recording 2026-12-18 09:05")
+        #expect(TakeOptions.title(at: date) == "Recording 2026-12-18 09:05")
     }
 
     @Test func isTranscribingUntilTheTextArrives() async throws {
@@ -157,109 +195,133 @@ final class QuickCaptureTests {
         #expect(copied.isEmpty)
     }
 
-    // MARK: - One recorder shared with the sheet
+    // MARK: - The sheet supplies the options of the take
 
-    @Test func aPressWhileTheSheetIsOpenIsHandedToTheSheet() {
+    @Test func withTheSheetOpenEveryTakeUsesItsTitleFolderAndLanguage() async {
+        let folder = appState.createFolder(name: "Meetings")
         let capture = makeCapture()
-        appState.showRecording = true
+        capture.showSheet(sheet(folderId: folder.id, language: "de"))
 
-        capture.toggle()
+        for _ in 0 ..< 4 {
+            capture.toggle()
+        }
+        await eventually { appState.transcriptionStates.isEmpty }
 
-        #expect(capture.sheetToggleRequests == 1)
-        #expect(!capture.recorder.isRecording)
-        #expect(cues.isEmpty)
+        #expect(appState.transcriptions.map(\.title) == ["Standup", "Standup"])
+        #expect(appState.transcriptions.allSatisfy { $0.folderId == folder.id })
+        #expect(workers.requests.filter { $0.op == "transcribe" }.map(\.language) == ["de", "de"])
+        #expect(copied.isEmpty)
     }
 
-    @Test func theSheetOpensOnAFreshRecorderWhenIdle() {
+    @Test func aTakeStartedByTheShortcutAndStoppedFromTheSheetUsesTheSheetsOptions() throws {
         let capture = makeCapture()
-        nextStart = .fails
         capture.toggle()
-        #expect(capture.problem != nil)
 
-        nextStart = .records
-        appState.showRecording = true
+        capture.showSheet(sheet(title: "Call"))
+        capture.toggle()
 
-        #expect(capture.problem == nil)
+        #expect(try #require(appState.transcriptions.first).title == "Call")
     }
 
-    @Test func theSheetTakesOverARecordingInProgress() {
+    @Test func aTakeStartedFromTheSheetAndStoppedByTheShortcutUsesTheSheetsOptionsAndClosesIt() throws {
         let capture = makeCapture()
-        capture.toggle()
-        let recorder = capture.recorder
-
         appState.showRecording = true
+        capture.showSheet(sheet(title: "Call"))
+        capture.toggle()
 
-        #expect(capture.recorder === recorder)
-        #expect(capture.recorder.isRecording)
+        capture.toggle()
+
+        #expect(try #require(appState.transcriptions.first).title == "Call")
+        #expect(!appState.showRecording)
     }
 
-    @Test func anInterruptionWhileTheSheetIsOpenIsLeftToTheSheet() {
+    /// With the main window closed, New Recording sets `showRecording` but no sheet appears.
+    @Test func aPressWithNoSheetOnScreenRecordsEvenIfOneWasAskedFor() {
         let capture = makeCapture()
-        capture.toggle()
         appState.showRecording = true
 
-        capture.recorder.interrupt()
+        capture.toggle()
+        #expect(capture.status == .recording)
+        capture.toggle()
 
-        #expect(appState.transcriptions.isEmpty)
+        #expect(appState.transcriptions.first?.title.hasPrefix("Recording ") == true)
+    }
+
+    @Test func aNewFolderTypedInTheSheetIsCreatedWhenTheTakeIsSaved() throws {
+        let capture = makeCapture()
+        let options = sheet()
+        options.newFolderName = "Clients"
+        capture.showSheet(options)
+
+        capture.toggle()
+        capture.toggle()
+
+        let folder = try #require(appState.folders.first { $0.name == "Clients" })
+        #expect(appState.transcriptions.first?.folderId == folder.id)
+    }
+
+    @Test func aSheetThatDisappearsWhileRecordingSavesTheTake() {
+        let capture = makeCapture()
+        let options = sheet(title: "Call")
+        capture.showSheet(options)
+        capture.toggle()
+
+        capture.sheetClosed(options)
+
+        #expect(capture.status != .recording)
+        #expect(appState.transcriptions.map(\.title) == ["Call"])
+    }
+
+    @Test func anOlderSheetClosingLateLeavesTheNewOneAttached() throws {
+        let capture = makeCapture()
+        let old = sheet(title: "Old")
+        capture.showSheet(old)
+        capture.showSheet(sheet(title: "New"))
+
+        capture.sheetClosed(old)
+        capture.toggle()
+        capture.toggle()
+
+        #expect(try #require(appState.transcriptions.first).title == "New")
     }
 
     // MARK: - Microphone prompt
 
-    /// Otherwise the prompt's answer would start a recorder nobody owns and leave the microphone on.
-    @Test func pressesWhileTheMicrophonePromptIsOpenAreIgnored() {
-        nextStart = .asksPermission
+    @Test func pressesWhileTheMicrophonePromptIsOpenAreIgnoredAndDoNotStack() {
         let capture = makeCapture()
+        capture.recorder.start = .asksPermission
         capture.toggle()
-        let asking = capture.recorder
 
         capture.toggle()
-        appState.showRecording = true
-
-        #expect(capture.recorder === asking)
-        #expect(capture.sheetToggleRequests == 0)
-    }
-
-    @Test func afterThePromptIsGrantedTheNextPressStops() {
-        nextStart = .asksPermission
-        let capture = makeCapture()
         capture.toggle()
+        #expect(capture.recorder.prompts == 1)
+        #expect(capture.status == .idle)
 
         capture.recorder.answerPrompt(granted: true)
         #expect(cues == [.start])
         capture.toggle()
-
         #expect(appState.transcriptions.count == 1)
     }
 
-    @Test func afterThePromptIsDeniedTheNextPressTriesAgain() {
-        nextStart = .asksPermission
+    @Test func aDeniedMicrophoneThenAllowedInSettingsRecordsOnTheNextPress() {
         let capture = makeCapture()
+        capture.recorder.start = .denied
         capture.toggle()
-        capture.recorder.answerPrompt(granted: false)
         #expect(capture.problem == QuickCapture<FakeRecorder>.microphoneDeniedMessage)
+        #expect(cues == [.failure])
 
-        nextStart = .records
+        capture.recorder.start = .records
         capture.toggle()
 
         #expect(capture.status == .recording)
+        #expect(capture.problem == nil)
     }
 
     // MARK: - Failures are visible
 
-    @Test func aDeniedMicrophoneIsShownAndSignalled() {
-        nextStart = .denied
-        let capture = makeCapture()
-
-        capture.toggle()
-
-        #expect(capture.status == .idle)
-        #expect(capture.problem?.contains("Microphone") == true)
-        #expect(cues == [.failure])
-    }
-
     @Test func aRecorderThatCannotStartIsShownAndSignalled() {
-        nextStart = .fails
         let capture = makeCapture()
+        capture.recorder.start = .fails
 
         capture.toggle()
 
@@ -267,14 +329,19 @@ final class QuickCaptureTests {
         #expect(cues == [.failure])
     }
 
-    @Test func anInterruptedCaptureIsSavedAndExplained() async {
+    @Test func anInterruptedRecordingIsSavedOnceWhoeverStartedIt() async {
         let capture = makeCapture()
         capture.toggle()
-
         capture.recorder.interrupt()
-
         #expect(appState.transcriptions.count == 1)
         #expect(capture.problem == "Recording stopped: the input device went away.")
+
+        capture.showSheet(sheet(title: "Call"))
+        capture.toggle()
+        capture.recorder.interrupt()
+
+        #expect(appState.transcriptions.count == 2)
+        #expect(appState.transcriptions.filter { $0.title == "Call" }.count == 1)
         await eventually { appState.transcriptionStates.isEmpty }
         #expect(copied.count == 1)
     }
@@ -313,6 +380,64 @@ final class QuickCaptureTests {
         capture.toggle()
 
         #expect(capture.problem == nil)
+    }
+
+    // MARK: - Live preview
+
+    @Test func aTakeTheSheetShowsGetsAPreviewInTheSheetsLanguage() async {
+        let capture = makeCapture()
+        capture.showSheet(sheet(language: "en"))
+        capture.toggle()
+
+        capture.recorder.emitSegment()
+        await eventually { capture.preview?.text.isEmpty == false }
+
+        #expect(capture.preview?.text.isEmpty == false)
+        #expect(workers.requests.first { $0.op == "transcribe" }?.language == "en")
+    }
+
+    @Test func aSheetOpenedDuringATakeShowsItsPreview() {
+        let capture = makeCapture()
+        capture.toggle()
+        #expect(capture.preview == nil)
+
+        capture.showSheet(sheet())
+
+        #expect(capture.preview != nil)
+    }
+
+    @Test func aTakeWithNoSheetSendsNoPreviewRequest() async throws {
+        let capture = makeCapture()
+        capture.toggle()
+
+        capture.recorder.emitSegment()
+        #expect(capture.preview == nil)
+        capture.toggle()
+        await eventually { appState.transcriptionStates.isEmpty }
+
+        let note = try #require(appState.transcriptions.first)
+        let audio = try #require(appState.audioURL(for: note))
+        #expect(workers.requests.filter { $0.op == "transcribe" }.map(\.audio) == [audio.path])
+    }
+
+    /// `AppState` owns the capture and the capture owns the preview, so a preview that held either strongly
+    /// would keep both, and every temp folder of a test, alive forever.
+    @Test func thePreviewKeepsNeitherTheAppStateNorTheCaptureAlive() async throws {
+        var state: AppState? = try AppStateTranscriptionTests.makeAppState(in: temp, workers: workers, stamp: .matching)
+        var capture: QuickCapture<FakeRecorder>? = try makeCapture(for: #require(state))
+        capture?.showSheet(sheet())
+        capture?.toggle()
+        capture?.recorder.emitSegment()
+        await eventually { capture?.preview?.isTranscribing == false && capture?.preview?.text.isEmpty == false }
+        weak var weakState = state
+        weak var weakCapture = capture
+        weak var weakPreview = capture?.preview
+
+        state = nil
+        #expect(weakState == nil)
+        capture = nil
+        #expect(weakCapture == nil)
+        #expect(weakPreview == nil)
     }
 
     // MARK: - Menu and settings
