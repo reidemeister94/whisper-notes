@@ -12,23 +12,21 @@ public final class AppState: ObservableObject {
 
     /// Navigation
     @Published public var sidebarSelection: SidebarSelection? = .all {
-        didSet {
-            // A note the new list hides must not stay the target of Delete and Favorite.
-            if let note = selectedTranscription, !matchesSidebar(note) {
-                selectedTranscriptionId = nil
-            }
-        }
+        didSet { dropHiddenNotesFromSelection() }
     }
 
-    @Published public var selectedTranscriptionId: UUID? {
+    /// The notes selected in the list, always a subset of it. Exactly one selected note is the one the editor shows.
+    @Published public var selectedNoteIds: Set<UUID> = [] {
         didSet {
-            guard oldValue != selectedTranscriptionId else { return }
+            guard Self.single(oldValue) != selectedTranscriptionId else { return }
             flushDraft()
             loadDraft()
         }
     }
 
-    @Published public var searchText = ""
+    @Published public var searchText = "" {
+        didSet { dropHiddenNotesFromSelection() }
+    }
 
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.
@@ -74,7 +72,7 @@ public final class AppState: ObservableObject {
     var setupProcess: LineProcess?
 
     // Delete confirmation (setting non-nil triggers the alert)
-    @Published var transcriptionToDelete: Transcription?
+    @Published var notesToDelete: Set<UUID>?
     @Published var folderToDelete: Folder?
 
     /// User-facing error message (setting non-nil triggers an alert)
@@ -228,9 +226,28 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// The note the editor shows: the selection when it holds exactly one note.
+    public var selectedTranscriptionId: UUID? {
+        get { Self.single(selectedNoteIds) }
+        set { selectedNoteIds = newValue.map { [$0] } ?? [] }
+    }
+
+    private static func single(_ ids: Set<UUID>) -> UUID? {
+        ids.count == 1 ? ids.first : nil
+    }
+
     /// Read from `transcriptions` so a reload never leaves a stale copy selected.
     public var selectedTranscription: Transcription? {
-        transcriptions.first { $0.id == selectedTranscriptionId }
+        selectedTranscriptionId.flatMap { id in transcriptions.first { $0.id == id } }
+    }
+
+    /// Delete, Favorite and the batch actions must never reach a note the list does not show.
+    private func dropHiddenNotesFromSelection() {
+        guard !selectedNoteIds.isEmpty else { return }
+        let visible = selectedNoteIds.intersection(filteredTranscriptions.lazy.map(\.id))
+        if visible != selectedNoteIds {
+            selectedNoteIds = visible
+        }
     }
 
     // MARK: - Filtered transcriptions
@@ -303,14 +320,22 @@ public final class AppState: ObservableObject {
     }
 
     func deleteTranscription(_ t: Transcription) {
-        // The autosave may have renamed the note since `t` was captured.
-        let current = transcriptions.first { $0.id == t.id } ?? t
-        guard persist({ try db.deleteTranscription(t.id) }) else { return }
-        mdSync.delete(current, folderName: folderName(for: current.folderId))
-        if selectedTranscriptionId == t.id {
-            draftBase = nil // discard edits to a note being deleted
-            selectedTranscriptionId = nil
+        deleteNotes([t.id])
+    }
+
+    /// One transaction and one reload for any number of notes. Their recordings go with the rows; a note still
+    /// importing or transcribing drops its result when it finds the note gone.
+    func deleteNotes(_ ids: Set<UUID>) {
+        // Read fresh: the autosave may have renamed a note since its id was captured.
+        let notes = transcriptions.filter { ids.contains($0.id) }
+        guard !notes.isEmpty, persist({ try db.deleteTranscriptions(notes.map(\.id)) }) else { return }
+        for note in notes {
+            mdSync.delete(note, folderName: folderName(for: note.folderId))
         }
+        if let id = selectedTranscriptionId, ids.contains(id) {
+            draftBase = nil // discard edits to a note being deleted
+        }
+        selectedNoteIds.subtract(ids)
         reload()
     }
 
@@ -391,14 +416,14 @@ public final class AppState: ObservableObject {
 
     // MARK: - Delete confirmation
 
-    func confirmDeleteTranscription(_ t: Transcription) {
-        transcriptionToDelete = t
+    func confirmDeleteNotes(_ ids: Set<UUID>) {
+        notesToDelete = ids.isEmpty ? nil : ids
     }
 
-    func executeDeleteTranscription() {
-        guard let t = transcriptionToDelete else { return }
-        deleteTranscription(t)
-        transcriptionToDelete = nil
+    func executeDeleteNotes() {
+        guard let ids = notesToDelete else { return }
+        deleteNotes(ids)
+        notesToDelete = nil
     }
 
     func confirmDeleteFolder(_ folder: Folder) {
@@ -412,8 +437,8 @@ public final class AppState: ObservableObject {
     }
 
     public func deleteSelectedItem() {
-        if let transcription = selectedTranscription {
-            confirmDeleteTranscription(transcription)
+        if !selectedNoteIds.isEmpty {
+            confirmDeleteNotes(selectedNoteIds)
             return
         }
         if case let .folder(folderId) = sidebarSelection,
@@ -430,21 +455,6 @@ public final class AppState: ObservableObject {
         var updated = transcription
         updated.folderId = folderId
         updateTranscription(updated)
-    }
-
-    func handleDrop(uuidStrings: [String], targetFolderId: UUID?) -> Bool {
-        for uuidString in uuidStrings {
-            guard let uuid = UUID(uuidString: uuidString),
-                  let transcription = transcriptions.first(where: { $0.id == uuid })
-            else { continue }
-            moveTranscriptionToFolder(transcription, folderId: targetFolderId)
-        }
-        return !uuidStrings.isEmpty
-    }
-
-    public func toggleFavoriteSelected() {
-        guard let transcription = selectedTranscription else { return }
-        toggleFavorite(transcription)
     }
 
     // MARK: - Helpers

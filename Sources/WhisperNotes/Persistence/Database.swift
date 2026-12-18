@@ -352,33 +352,53 @@ public final class Database {
     }
 
     func updateTranscription(_ t: Transcription) throws {
+        try updateTranscriptions([t])
+    }
+
+    /// All or none: a batch change never leaves some of the notes changed.
+    func updateTranscriptions(_ notes: [Transcription]) throws {
         try transaction {
-            let sql = """
-            UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?
-            WHERE id=?
-            """
-            try run(sql) { stmt in
-                bind(stmt, index: 1, value: t.title)
-                bind(stmt, index: 2, value: t.content)
-                bind(stmt, index: 3, value: t.folderId?.uuidString)
-                bindInt(stmt, index: 4, value: t.isFavorite ? 1 : 0)
-                bindDouble(stmt, index: 5, value: t.duration)
-                bind(stmt, index: 6, value: t.audioFilename)
-                bind(stmt, index: 7, value: dateStr(t.updatedAt))
-                bind(stmt, index: 8, value: t.id.uuidString)
+            for t in notes {
+                try writeUpdate(t)
             }
-            try syncTags(transcriptionId: t.id, tags: t.tags)
         }
     }
 
-    /// Deletes the note, then its recording. A recording that cannot be removed stays as an orphan
-    /// (see `orphanedAudioFiles`) instead of failing a delete that already happened.
-    func deleteTranscription(_ id: UUID) throws {
-        let audio = strings("SELECT audio_filename FROM transcriptions WHERE id = ?") { stmt in
-            bind(stmt, index: 1, value: id.uuidString)
+    private func writeUpdate(_ t: Transcription) throws {
+        let sql = """
+        UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?
+        WHERE id=?
+        """
+        try run(sql) { stmt in
+            bind(stmt, index: 1, value: t.title)
+            bind(stmt, index: 2, value: t.content)
+            bind(stmt, index: 3, value: t.folderId?.uuidString)
+            bindInt(stmt, index: 4, value: t.isFavorite ? 1 : 0)
+            bindDouble(stmt, index: 5, value: t.duration)
+            bind(stmt, index: 6, value: t.audioFilename)
+            bind(stmt, index: 7, value: dateStr(t.updatedAt))
+            bind(stmt, index: 8, value: t.id.uuidString)
         }
-        try run("DELETE FROM transcriptions WHERE id = ?") { stmt in
-            bind(stmt, index: 1, value: id.uuidString)
+        try syncTags(transcriptionId: t.id, tags: t.tags)
+    }
+
+    func deleteTranscription(_ id: UUID) throws {
+        try deleteTranscriptions([id])
+    }
+
+    /// Deletes the notes in one transaction, then their recordings. A recording that cannot be removed stays as an
+    /// orphan (see `orphanedAudioFiles`) instead of failing a delete that already happened.
+    func deleteTranscriptions(_ ids: [UUID]) throws {
+        var audio: [String] = []
+        try transaction {
+            for id in ids {
+                audio += strings("SELECT audio_filename FROM transcriptions WHERE id = ?") { stmt in
+                    bind(stmt, index: 1, value: id.uuidString)
+                }
+                try run("DELETE FROM transcriptions WHERE id = ?") { stmt in
+                    bind(stmt, index: 1, value: id.uuidString)
+                }
+            }
         }
         for name in audio {
             try? FileManager.default.removeItem(at: audioDirectory.appendingPathComponent(name))

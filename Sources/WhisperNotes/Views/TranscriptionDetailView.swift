@@ -88,7 +88,7 @@ struct TranscriptionDetailView: View {
                         Divider()
 
                         Button("Delete", role: .destructive) {
-                            state.confirmDeleteTranscription(transcription)
+                            state.confirmDeleteNotes([transcription.id])
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")

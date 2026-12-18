@@ -49,7 +49,7 @@ final class AppStateDraftTests {
         appState.sidebarSelection = .folder(folder.id)
         #expect(appState.selectedTranscriptionId == nil)
         appState.deleteSelectedItem()
-        #expect(appState.transcriptionToDelete == nil)
+        #expect(appState.notesToDelete == nil)
         #expect(appState.folderToDelete?.id == folder.id)
     }
 

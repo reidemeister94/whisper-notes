@@ -83,7 +83,7 @@ struct TranscriptionListView: View {
                             Divider()
 
                             Button("Delete", role: .destructive) {
-                                state.confirmDeleteTranscription(transcription)
+                                state.confirmDeleteNotes([transcription.id])
                             }
                         }
                 }

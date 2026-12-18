@@ -387,7 +387,7 @@ final class AppStateTests {
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
         appState.selectedTranscriptionId = appState.transcriptions[0].id
         appState.deleteSelectedItem()
-        #expect(appState.transcriptionToDelete != nil)
+        #expect(appState.notesToDelete != nil)
         #expect(appState.folderToDelete == nil)
     }
 

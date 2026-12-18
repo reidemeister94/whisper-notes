@@ -5,6 +5,14 @@ public struct ContentView: View {
 
     public init() {}
 
+    private var deleteTitle: String {
+        let ids = state.notesToDelete ?? []
+        if ids.count == 1, let note = state.transcriptions.first(where: { ids.contains($0.id) }) {
+            return "Delete \u{201C}\(note.title)\u{201D}?"
+        }
+        return "Delete \(ids.count) notes?"
+    }
+
     public var body: some View {
         NavigationSplitView {
             SidebarView()
@@ -33,21 +41,20 @@ public struct ContentView: View {
             }
         }
         .alert(
-            "Delete Transcription",
+            deleteTitle,
             isPresented: Binding(
-                get: { state.transcriptionToDelete != nil },
-                set: { if !$0 { state.transcriptionToDelete = nil } }
-            ),
-            presenting: state.transcriptionToDelete
-        ) { _ in
+                get: { state.notesToDelete != nil },
+                set: { if !$0 { state.notesToDelete = nil } }
+            )
+        ) {
             Button("Delete", role: .destructive) {
-                state.executeDeleteTranscription()
+                state.executeDeleteNotes()
             }
             Button("Cancel", role: .cancel) {
-                state.transcriptionToDelete = nil
+                state.notesToDelete = nil
             }
-        } message: { transcription in
-            Text("Delete \"\(transcription.title)\"? This cannot be undone.")
+        } message: {
+            Text("This cannot be undone.")
         }
         .alert(
             "Delete Folder",
