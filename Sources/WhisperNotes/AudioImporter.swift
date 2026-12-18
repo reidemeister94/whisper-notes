@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import UniformTypeIdentifiers
 
 enum AudioImportError: LocalizedError, Equatable {
@@ -29,8 +30,23 @@ enum AudioImporter {
     static func convert(_ source: URL, to destination: URL) async throws -> TimeInterval {
         let asset = AVURLAsset(url: source)
         let (track, channels) = try await firstAudioTrack(of: asset)
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
         do {
-            return try transcode(track, of: asset, channels: channels, to: destination)
+            return try await withTaskCancellationHandler {
+                // `copyNextSampleBuffer` blocks its thread, and the reader then needs threads of its own. On the
+                // Swift concurrency pool several conversions at once fill every thread and none can finish.
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        continuation.resume(with: Result {
+                            try transcode(track, of: asset, channels: channels, to: destination) {
+                                cancelled.withLock { $0 }
+                            }
+                        })
+                    }
+                }
+            } onCancel: {
+                cancelled.withLock { $0 = true }
+            }
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
@@ -56,7 +72,9 @@ enum AudioImporter {
         return (track, Int(format.mChannelsPerFrame))
     }
 
-    private static func transcode(_ track: AVAssetTrack, of asset: AVAsset, channels: Int, to destination: URL) throws -> TimeInterval {
+    private static func transcode(
+        _ track: AVAssetTrack, of asset: AVAsset, channels: Int, to destination: URL, isCancelled: () -> Bool
+    ) throws -> TimeInterval {
         let reader = try AVAssetReader(asset: asset)
         // The reader resamples but keeps every channel: its own downmix adds 3 dB and clips loud stereo, so the
         // channels are averaged below instead.
@@ -85,7 +103,7 @@ enum AudioImporter {
         )
         var frames = 0
         while let sampleBuffer = output.copyNextSampleBuffer() {
-            try Task.checkCancellation()
+            if isCancelled() { throw CancellationError() }
             let mono = try averaged(sampleBuffer, channels: channels, format: file.processingFormat)
             try file.write(from: mono)
             frames += Int(mono.frameLength)
