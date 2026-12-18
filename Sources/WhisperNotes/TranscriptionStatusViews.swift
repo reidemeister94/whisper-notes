@@ -33,6 +33,11 @@ struct TranscriptionStatusBanner: View {
 
     var body: some View {
         switch state.transcriptionStates[note.id] {
+        case .importing:
+            row {
+                ProgressView().controlSize(.small)
+                Text("Importing…")
+            }
         case .transcribing:
             row {
                 ProgressView().controlSize(.small)
@@ -89,6 +94,10 @@ struct TranscriptionRowBadge: View {
 
     var body: some View {
         switch state.transcriptionStates[note.id] {
+        case .importing:
+            ProgressView()
+                .controlSize(.mini)
+                .help("Importing")
         case .transcribing:
             ProgressView()
                 .controlSize(.mini)

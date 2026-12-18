@@ -1,8 +1,76 @@
-import Foundation
+import AppKit
+import UniformTypeIdentifiers
 
 extension AppState {
     /// Where the note's recording is stored, or nil for a note without audio.
     func audioURL(for note: Transcription) -> URL? {
         note.audioFilename.map { db.audioDirectory.appendingPathComponent($0) }
+    }
+
+    /// The folder selected in the sidebar, which receives new notes; nil for the smart lists and Uncategorized.
+    var selectedFolderId: UUID? {
+        guard case let .folder(id) = sidebarSelection, folders.contains(where: { $0.id == id }) else { return nil }
+        return id
+    }
+
+    // MARK: - Import
+
+    public func chooseAudioToImport() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = AudioImporter.supportedContentTypes
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Choose audio or video files to transcribe."
+        guard panel.runModal() == .OK else { return }
+        importAudio(panel.urls)
+    }
+
+    /// The dropped files the importer can read; folders and other files are ignored.
+    static func audioFiles(in urls: [URL]) -> [URL] {
+        urls.filter { url in
+            guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else { return false }
+            return AudioImporter.supportedContentTypes.contains { type.conforms(to: $0) }
+        }
+    }
+
+    /// Each file becomes a note at once. Its audio is attached only once fully converted, so the database never
+    /// references a partial file; then the note is transcribed in the background.
+    func importAudio(_ urls: [URL]) {
+        for source in urls {
+            guard let id = createTranscription(
+                title: source.deletingPathExtension().lastPathComponent,
+                content: "", folderId: selectedFolderId, duration: 0, audioFilename: nil
+            ) else { continue }
+            transcriptionStates[id] = .importing
+            Task { await finishImport(of: source, into: id) }
+        }
+    }
+
+    private func finishImport(of source: URL, into id: UUID) async {
+        let filename = "\(UUID().uuidString).wav"
+        let destination = db.audioDirectory.appendingPathComponent(filename)
+        let duration: TimeInterval
+        do {
+            try FileManager.default.createDirectory(at: db.audioDirectory, withIntermediateDirectories: true)
+            duration = try await AudioImporter.convert(source, to: destination)
+        } catch {
+            transcriptionStates[id] = nil
+            if let note = transcriptions.first(where: { $0.id == id }) {
+                deleteTranscription(note)
+            }
+            let message = "Could not import \(source.lastPathComponent): \(error.localizedDescription)"
+            errorMessage = [errorMessage, message].compactMap(\.self).joined(separator: "\n")
+            return
+        }
+        transcriptionStates[id] = nil
+        guard var note = transcriptions.first(where: { $0.id == id }) else {
+            // Deleted while converting.
+            try? FileManager.default.removeItem(at: destination)
+            return
+        }
+        note.duration = duration
+        note.audioFilename = filename
+        updateTranscription(note)
+        transcribe(noteId: id, language: language)
     }
 }

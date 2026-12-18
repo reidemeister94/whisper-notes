@@ -1,6 +1,8 @@
 import AppKit
 
 enum NoteTranscriptionState: Equatable {
+    /// An imported file is being converted; the note has no audio yet.
+    case importing
     case transcribing
     case failed(String)
 }
@@ -62,7 +64,7 @@ extension AppState {
 
     /// Transcribes the note's stored audio; the text replaces the note's content when it arrives.
     func transcribe(noteId: UUID, language: String) {
-        guard transcriptionStates[noteId] != .transcribing,
+        guard !isAwaitingText(noteId),
               let audio = transcriptions.first(where: { $0.id == noteId }).flatMap(audioURL(for:))
         else { return }
         // Pending edits are saved now; the editor stays read-only until the text arrives.
@@ -86,8 +88,12 @@ extension AppState {
         }
     }
 
-    func isTranscribing(_ noteId: UUID) -> Bool {
-        transcriptionStates[noteId] == .transcribing
+    /// The note's text is about to be replaced, so the editor stays read-only.
+    func isAwaitingText(_ noteId: UUID) -> Bool {
+        switch transcriptionStates[noteId] {
+        case .importing, .transcribing: true
+        case .failed, nil: false
+        }
     }
 
     /// The worker would also exit when the app's end closes its stdin; this stops it at once.

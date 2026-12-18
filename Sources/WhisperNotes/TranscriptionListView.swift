@@ -90,6 +90,12 @@ struct TranscriptionListView: View {
                 .listStyle(.plain)
             }
         }
+        // Finder files arrive as URLs; a note dragged onto its own list is a String and is not accepted here.
+        .dropDestination(for: URL.self) { urls, _ in
+            let audio = AppState.audioFiles(in: urls)
+            state.importAudio(audio)
+            return !audio.isEmpty
+        }
         .onChange(of: state.searchFocusTrigger) { _, _ in
             isSearchFieldFocused = true
         }

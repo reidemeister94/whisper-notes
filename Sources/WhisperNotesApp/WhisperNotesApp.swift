@@ -72,6 +72,11 @@ struct WhisperNotesApp: App {
                     appState.createFolder(name: "New Folder")
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+
+                Button("Import Audio…") {
+                    appState.chooseAudioToImport()
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
             }
 
             CommandGroup(after: .pasteboard) {

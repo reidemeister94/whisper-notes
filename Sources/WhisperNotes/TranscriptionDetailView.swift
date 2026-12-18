@@ -82,7 +82,7 @@ struct TranscriptionDetailView: View {
                         Button("Transcribe Again…") {
                             state.transcriptionRequestNoteId = transcription.id
                         }
-                        .disabled(transcription.audioFilename == nil || state.isTranscribing(transcription.id))
+                        .disabled(transcription.audioFilename == nil || state.isAwaitingText(transcription.id))
 
                         Divider()
 
@@ -156,7 +156,7 @@ struct TranscriptionDetailView: View {
                 .padding(.vertical, 16)
                 .focused($isContentFocused)
                 // Read-only until the text arrives, so no typing can be overwritten by it.
-                .disabled(state.isTranscribing(transcription.id))
+                .disabled(state.isAwaitingText(transcription.id))
 
             Divider()
 
