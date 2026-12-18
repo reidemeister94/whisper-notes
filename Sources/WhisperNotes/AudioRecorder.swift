@@ -2,7 +2,7 @@
 import Foundation
 
 @MainActor
-final class AudioRecorder: NSObject, ObservableObject {
+final class AudioRecorder: ObservableObject {
     @Published var isRecording = false
     @Published var elapsedTime: TimeInterval = 0
     @Published var permissionDenied = false
@@ -12,9 +12,15 @@ final class AudioRecorder: NSObject, ObservableObject {
     private var timer: Timer?
     private var startTime: Date?
 
-    var recordingURL: URL {
-        let tmp = FileManager.default.temporaryDirectory
-        return tmp.appendingPathComponent("whisper-note-recording.wav")
+    private let directory: URL
+
+    /// Recordings are written to `directory`, one uniquely named WAV each.
+    init(directory: URL = FileManager.default.temporaryDirectory) {
+        self.directory = directory
+    }
+
+    func makeRecordingURL() -> URL {
+        directory.appendingPathComponent("\(UUID().uuidString).wav")
     }
 
     func startRecording() {
@@ -43,11 +49,9 @@ final class AudioRecorder: NSObject, ObservableObject {
         let inputNode = engine.inputNode
         let inputFormat = inputNode.outputFormat(forBus: 0)
 
-        try? FileManager.default.removeItem(at: recordingURL)
-
         let writer: RecordingWriter
         do {
-            writer = try RecordingWriter(url: recordingURL, inputFormat: inputFormat)
+            writer = try RecordingWriter(url: makeRecordingURL(), inputFormat: inputFormat)
         } catch {
             print("Failed to create recording writer: \(error)")
             return
@@ -89,13 +93,11 @@ final class AudioRecorder: NSObject, ObservableObject {
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
+        let url = writer?.url
         _ = writer?.finish()
         writer = nil
 
         isRecording = false
-
-        let url = recordingURL
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
     }
 
