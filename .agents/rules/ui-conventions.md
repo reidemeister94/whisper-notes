@@ -7,14 +7,14 @@ paths:
 
 TextField `.onSubmit` fires only on Enter, NOT on focus loss. Commit pending state (e.g. a new folder name) before any action the user can trigger by clicking a button (e.g. Start Recording), or the pending value is lost.
 
-Names typed in the sidebar (a folder's name, a new tag) use `InlineNameField`: focused when it appears, saved on Enter and on focus loss, dropped on Esc. The new-tag field does not save on focus loss, because choosing its color takes the focus. The folder being named is `AppState.folderBeingRenamed`, so a menu command can start it.
+Names typed in the sidebar (a folder's name, a tag's name, a new tag) use `InlineNameField`: focused when it appears, saved on Enter and on focus loss, dropped on Esc. The new-tag field does not save on focus loss, because choosing its color takes the focus. The folder being named is `AppState.folderBeingRenamed`, so a menu command can start it. A tag's context menu offers Rename, Color (the preset colors, `TagColorChoices`, shared with the new-tag field) and Delete…, which asks first and says how many notes carry the tag. A refused name (a folder name that would share a directory on disk, a tag name that exists) shows the reason in the error alert and keeps the old name.
 
 Sidebar `Section` must use an `isExpanded:` binding — required for reliable rendering when data changes dynamically (e.g. first folder creation transitions empty → non-empty).
 
 Keyboard shortcuts (defined in `AppCommands.swift`):
 | Shortcut | Action |
 |----------|--------|
-| Cmd+N | New Recording: starts a take and shows the sheet, reopening the main window if it is closed (the default New Window command is removed) |
+| Cmd+N | New Recording: starts a take and shows the sheet, reopening the main window if it is closed (the default New Window command is removed). Disabled while another sheet or alert is on the main window (first launch, Transcribe, a delete confirmation, an error), because its sheet could not appear and the take would run unseen |
 | Cmd+Shift+N | New Folder: like Finder, the folder is created at once with its name in a text field in the sidebar; the sidebar's + does the same |
 | Cmd+S | Save the note's edits now (File > Save) |
 | Cmd+A | Select every note in the list; in a text field it selects text, because the field answers first |
@@ -26,6 +26,8 @@ Keyboard shortcuts (defined in `AppCommands.swift`):
 | Control+Shift+Space (global, set in Settings) | Start or stop a quick capture |
 
 Actions that modify `@FocusState` from menu commands use a counter-trigger (`searchFocusTrigger += 1`), never a boolean — avoids `@FocusState` race conditions.
+
+Search: while the toolbar search is active, each row's second line is the passage around the first match in the text, starting a few words before it, with the matched words in bold (`inlinePresentationIntent = .stronglyEmphasized`), and tag names in the row are bold where they match. The title is not marked, because it is bold already; title matches come first in the list instead.
 
 Selection: the notes list is `List(selection: $state.selectedNoteIds)`, so Shift-click, Cmd-click and Cmd+A come from the system table; `onCommand(selectAll)` is the fallback. The context menu acts on the clicked selection (`contextMenu(forSelectionType:)`), and the detail pane shows `MultipleSelectionView` with the batch actions when more than one note is selected. Note actions (`NoteActions`) take a set of ids, so one menu serves one note and many. `ShowInFinderButton` is the one way to a note's files, in the More menu, the context menu and the multiple-selection pane: one note opens its folder, several are selected in Finder. There is no separate Export: the notes folder is the export.
 
