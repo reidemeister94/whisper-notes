@@ -25,5 +25,6 @@ else uv found
   Script --> State: exit code
   State -> State: check the files again
   State --> Settings: "Installed, ready to transcribe"
+  State -> State: queue the notes waiting for their text,\nnewest first, each in its language
 end
 @enduml

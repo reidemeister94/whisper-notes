@@ -34,7 +34,11 @@ opt the audio is longer than one 35 s piece, after each batch of 8 pieces
 end
 Worker --> Engine: {"ok":true, "text":"..."}
 Engine --> State: text
-State -> Store: apply the vocabulary, update the note,\nrewrite the .md
+State -> State: apply the vocabulary
+opt the title is still automatic
+  State -> State: title from the first words
+end
+State -> Store: update the note and the time of the answer,\nrewrite its files, renamed with a new title
 opt no sheet on screen, the clipboard setting on,\nand nothing copied since Stop
   State --> Capture: the note's state clears
   Capture -> Capture: copy the text to the clipboard
