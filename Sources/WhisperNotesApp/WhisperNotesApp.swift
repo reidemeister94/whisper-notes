@@ -35,6 +35,7 @@ struct WhisperNotesApp: App {
             }
         } else {
             initialAppState.activateQuickCapture()
+            SettingsWindow.closeWithMainWindow()
         }
     }
 
@@ -61,6 +62,7 @@ struct WhisperNotesApp: App {
         Settings {
             SettingsView()
                 .environmentObject(appState)
+                .background(SettingsWindow.Tracker())
         }
 
         // A WindowGroup app keeps running when its last window closes, so the shortcut and this item stay available.
