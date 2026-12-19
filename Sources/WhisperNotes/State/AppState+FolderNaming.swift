@@ -32,10 +32,15 @@ extension AppState {
     /// Cmd+Shift+N and the sidebar's +: like Finder, the folder is made at once, as "New Folder" or the next free
     /// "New Folder 2", and its name is ready to type.
     func newFolder() {
-        let name = (1...).lazy.map { $0 == 1 ? "New Folder" : "New Folder \($0)" }.first { folder(sharingDirectoryWith: $0) == nil }
-        let folder = createFolder(name: name ?? "New Folder")
-        if folders.contains(where: { $0.id == folder.id }) {
-            folderBeingRenamed = folder.id
+        var name = "New Folder"
+        var number = 1
+        while folder(sharingDirectoryWith: name) != nil {
+            number += 1
+            name = "New Folder \(number)"
+        }
+        let created = createFolder(name: name)
+        if folders.contains(where: { $0.id == created.id }) {
+            folderBeingRenamed = created.id
         }
     }
 
