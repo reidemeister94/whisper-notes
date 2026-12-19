@@ -7,6 +7,8 @@ struct TranscriptionDetailView: View {
     @ObservedObject var draft: NoteDraft
     @EnvironmentObject var state: AppState
     @State private var showTagPicker = false
+    /// Never publishes, so the player's clock and the highlight re-render nothing here.
+    @StateObject private var sync = TranscriptSync()
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -19,10 +21,7 @@ struct TranscriptionDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             TranscriptionStatusBanner(note: transcription)
-            TextEditor(text: $draft.content)
-                .font(.body)
-                .lineSpacing(3)
-                .scrollContentBackground(.hidden)
+            NoteTextEditor(text: $draft.content, sync: sync)
                 .padding(.horizontal, 19)
                 .padding(.top, 8)
                 // Read-only until the text arrives, so no typing can be overwritten by it.
@@ -34,7 +33,7 @@ struct TranscriptionDetailView: View {
         // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
         .safeAreaInset(edge: .bottom) {
             if let audio = state.audioURL(for: transcription) {
-                AudioPlayerBar(url: audio)
+                AudioPlayerBar(url: audio, playback: sync.playback, hasWordTimings: !draft.words.isEmpty)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .floatingGlass()
@@ -44,6 +43,8 @@ struct TranscriptionDetailView: View {
             }
         }
         .toolbar { toolbar }
+        .onChange(of: draft.words, initial: true) { sync.words = draft.words }
+        .focusedSceneValue(\.playFromCursor, canPlayFromText ? { sync.playFromCaret() } : nil)
         .onDisappear { state.flushDraft() }
     }
 
@@ -128,6 +129,10 @@ struct TranscriptionDetailView: View {
         }
         .menuIndicator(.hidden)
         .help("More")
+    }
+
+    private var canPlayFromText: Bool {
+        !draft.words.isEmpty && transcription.audioFilename != nil
     }
 
     private var wordCount: Int {
