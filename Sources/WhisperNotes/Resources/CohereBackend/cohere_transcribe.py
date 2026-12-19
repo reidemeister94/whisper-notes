@@ -332,7 +332,6 @@ class BatchedTranscriber:
         texts = [model._tokenizer.decode(row, skip_special_tokens=True).strip() for row in rows]
         rows = []
         if timestamps:
-            import mlx.core as mx
             import numpy as np
 
             # MLX work stays on this thread; the aligner's thread gets numpy arrays only.
@@ -340,10 +339,17 @@ class BatchedTranscriber:
                 row_states = {layer: state[row : row + 1] for layer, state in states.items()}
                 ctc, boundary = model._alignment_logits(row_states, features[row : row + 1], length)
                 rows.append(AlignmentRow(ctc, boundary, length, np.asarray(pieces[row])))
-            # The heads' buffers, 26 MB a piece, otherwise stay in MLX's cache: 1.9 GB more on
-            # 13 minutes.
-            mx.clear_cache()
+        self.release_cache()
         return texts, rows
+
+    @staticmethod
+    def release_cache() -> None:
+        """Empties MLX's buffer cache after a batch. It otherwise kept about 7 GB after 24
+        minutes without timestamps, and the heads' 26 MB buffers a piece (1.9 GB more on 13
+        minutes) with them."""
+        import mlx.core as mx
+
+        mx.clear_cache()
 
     def align(
         self, rows: list[AlignmentRow], offsets: list[float], texts: list[str], language: str
