@@ -81,6 +81,9 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         didSet { defaults?.set(copiesText, forKey: "copyQuickCaptureText") }
     }
 
+    /// Pastes a quick capture's text into the app that was in front at Stop; it works through the copy above.
+    let autoPaste: AutoPaste
+
     /// The shortcut is off while the Settings recorder listens, so pressing the current one does not record.
     @Published var isEditingShortcut = false {
         didSet { applyShortcut() }
@@ -98,9 +101,9 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     private let clipboardChanges: () -> Int
     /// The options of the sheet on screen, if any.
     private var sheet: TakeOptions?
-    /// Takes saved with no sheet whose text has not arrived yet, with the clipboard's change count at Stop: their
-    /// text goes to the clipboard only if nothing else was copied since.
-    private var awaitingText: [UUID: Int] = [:]
+    /// Takes saved with no sheet whose text has not arrived yet, with the clipboard's change count at Stop (their
+    /// text goes to the clipboard only if nothing else was copied since) and the app to paste it into.
+    private var awaitingText: [UUID: (changesAtStop: Int, target: pid_t?)] = [:]
     private var subscriptions: Set<AnyCancellable> = []
     private var hotKey: GlobalHotKey?
 
@@ -110,7 +113,8 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         recorder: Recorder,
         play: @escaping (QuickCaptureCue) -> Void = QuickCaptureFeedback.play,
         copy: @escaping (String) -> Void = QuickCaptureFeedback.copy,
-        clipboardChanges: @escaping () -> Int = QuickCaptureFeedback.clipboardChanges
+        clipboardChanges: @escaping () -> Int = QuickCaptureFeedback.clipboardChanges,
+        pasteSystem: PasteSystem = .live
     ) {
         self.appState = appState
         self.defaults = defaults
@@ -120,6 +124,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         self.clipboardChanges = clipboardChanges
         shortcut = HotKeyShortcut.decode(defaults?.data(forKey: "quickCaptureShortcut"))
         copiesText = defaults?.object(forKey: "copyQuickCaptureText") as? Bool ?? true
+        autoPaste = AutoPaste(defaults: defaults, system: pasteSystem)
         observe()
     }
 
@@ -230,7 +235,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
             return
         }
         if isQuickCapture {
-            awaitingText[id] = clipboardChanges()
+            awaitingText[id] = (clipboardChanges(), autoPaste.target())
             settle(appState.transcriptionStates)
         }
     }
@@ -252,26 +257,30 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     /// Reads `states` rather than `appState.transcriptionStates`: `@Published` reports a change before storing it.
     /// The note's text is stored before its state clears, so it is already readable here.
     private func settle(_ states: [UUID: NoteTranscriptionState]) {
-        for (id, changesAtStop) in awaitingText where states[id] != .transcribing {
+        for (id, waiting) in awaitingText where states[id] != .transcribing {
             awaitingText[id] = nil
             if case let .failed(message) = states[id] {
                 captureProblem = "Saved without text: \(message)"
             } else if copiesText, let text = appState.transcriptions.first(where: { $0.id == id })?.content, !text.isEmpty {
-                copyIfUnchanged(text, since: changesAtStop)
+                let copied = copyIfUnchanged(text, since: waiting.changesAtStop)
+                if let reason = autoPaste.paste(textOnClipboard: copied, target: waiting.target) {
+                    captureProblem = reason
+                }
             }
         }
     }
 
     /// A long take's text arrives many seconds after Stop; replacing what the user copied meanwhile would lose it.
-    /// The text stays in the note and in the menu's Copy Text.
-    private func copyIfUnchanged(_ text: String, since changesAtStop: Int) {
-        guard clipboardChanges() == changesAtStop else { return }
+    /// The text stays in the note and in the menu's Copy Text. Returns whether it copied.
+    private func copyIfUnchanged(_ text: String, since changesAtStop: Int) -> Bool {
+        guard clipboardChanges() == changesAtStop else { return false }
         copy(text)
         // This copy is the app's own, so other takes waiting since the same moment still count it as unchanged.
         let now = clipboardChanges()
-        for (id, changes) in awaitingText where changes == changesAtStop {
-            awaitingText[id] = now
+        for (id, waiting) in awaitingText where waiting.changesAtStop == changesAtStop {
+            awaitingText[id]?.changesAtStop = now
         }
+        return true
     }
 
     private func observe() {
