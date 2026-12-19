@@ -94,6 +94,18 @@ def home_relative(path: str | Path) -> str:
     return str(path).replace(str(Path.home()), "~", 1)
 
 
+def revision(script: Path) -> str:
+    """The branch and commit of the script's checkout, "+changes" when it has edits."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(script.parent), *args], capture_output=True)
+        return done.stdout.decode().strip()
+
+    edited = git("status", "--porcelain", "--", script.name)
+    commit = git("rev-parse", "--short", "HEAD") or "no git"
+    return f"{git('branch', '--show-current') or 'detached'}@{commit}{'+changes' * bool(edited)}"
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     folder, manifest = eval_dataset.prepare(args.cache)
     utterances = manifest["utterances"][: args.limit]
@@ -102,6 +114,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "set": {k: manifest[k] for k in ("name", "source", "license")},
         "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "machine": machine(),
         "python": home_relative(args.python), "script": home_relative(args.script),
+        "revision": revision(args.script),
         "model": args.model, "verbatim": args.verbatim, "extra": args.extra,
         "versions": backend_versions(args.python), "worker": worker,
         "summary": summarize(results), "utterances": results,
@@ -156,8 +169,9 @@ def describe(report: dict[str, Any]) -> str:
     worker = report["worker"]
     return (
         f"model {report['model'] or 'default'}, {'verbatim' if report['verbatim'] else 'clean'}"
-        f", extra {json.dumps(report['extra'])}, script {report['script']}, {report['date']}"
-        f", load {worker['load_seconds']:.1f} s, peak {worker['peak_bytes'] / 1e9:.2f} GB"
+        f", extra {json.dumps(report['extra'])}, {report.get('revision', report['script'])}"
+        f", {report['date']}, load {worker['load_seconds']:.1f} s"
+        f", peak {worker['peak_bytes'] / 1e9:.2f} GB"
     )
 
 
