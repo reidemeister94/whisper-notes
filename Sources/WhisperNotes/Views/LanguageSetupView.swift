@@ -71,7 +71,15 @@ public struct LanguageSetupView: View {
             .padding(.horizontal, 32)
 
             // Language list
-            List(filteredLanguages) { lang in
+            // A selection list, so the arrow keys choose a language too.
+            List(filteredLanguages, selection: Binding(
+                get: { state.language },
+                set: { code in
+                    if let code {
+                        state.language = code
+                    }
+                }
+            )) { lang in
                 HStack {
                     Text(lang.name)
                     Spacer()
@@ -82,10 +90,6 @@ public struct LanguageSetupView: View {
                         Image(systemName: "checkmark")
                             .foregroundStyle(.tint)
                     }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    state.language = lang.code
                 }
                 .accessibilityAddTraits(state.language == lang.code ? .isSelected : [])
                 .accessibilityHint("Select \(lang.name) as transcription language")

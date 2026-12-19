@@ -68,7 +68,7 @@ struct WelcomeView: View {
                 WelcomeFeatureRow(
                     icon: "doc.text",
                     title: "Plain Markdown files",
-                    description: "Every note is also saved as a Markdown file in Documents."
+                    description: "Every note is also saved in Documents as a Markdown file, next to a small copy of its audio."
                 )
 
                 WelcomeFeatureRow(
