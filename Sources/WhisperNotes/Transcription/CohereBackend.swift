@@ -120,11 +120,6 @@ struct CohereBackend {
         return environment
     }
 
-    /// Cohere does not detect the language, so the "auto" entry means Italian.
-    static func backendLanguage(_ code: String) -> String {
-        code == "auto" ? "it" : code
-    }
-
     private static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

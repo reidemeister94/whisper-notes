@@ -79,11 +79,6 @@ final class CohereBackendTests {
         #expect(environment["HOME"] == "/h")
     }
 
-    @Test func autoLanguageMeansItalian() {
-        #expect(CohereBackend.backendLanguage("auto") == "it")
-        #expect(CohereBackend.backendLanguage("en") == "en")
-    }
-
     private func makeBackend(stamp: TestBackend.Stamp) throws -> CohereBackend {
         try TestBackend.make(in: root, stamp: stamp)
     }

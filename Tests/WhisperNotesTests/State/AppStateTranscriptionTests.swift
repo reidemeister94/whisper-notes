@@ -160,11 +160,11 @@ final class AppStateTranscriptionTests {
         ))
         workers.respond = { worker, request in worker.answer(request, text: "new text") }
 
-        appState.transcribe(noteId: id, language: "auto")
+        appState.transcribe(noteId: id, language: "en")
         await eventually { appState.transcriptionStates[id] == nil }
 
         #expect(note(id)?.content == "new text")
-        #expect(workers.requests.last?.language == "it")
+        #expect(workers.requests.last?.language == "en")
     }
 
     @Test func theVocabularyCorrectsEveryTranscript() async throws {

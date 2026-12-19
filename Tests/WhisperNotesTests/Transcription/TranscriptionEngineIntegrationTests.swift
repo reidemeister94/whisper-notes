@@ -23,7 +23,7 @@ struct TranscriptionEngineIntegrationTests {
         let coldStart = ContinuousClock.now
         try await engine.load()
         let loaded = ContinuousClock.now - coldStart
-        let first = try await engine.transcribe(audioURL: audio, language: "auto", verbatim: false)
+        let first = try await engine.transcribe(audioURL: audio, language: "it", verbatim: false)
         let warmStart = ContinuousClock.now
         let warm = try await engine.transcribe(audioURL: audio, language: "it", verbatim: true)
         let warmTime = ContinuousClock.now - warmStart

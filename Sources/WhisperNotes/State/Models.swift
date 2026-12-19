@@ -108,9 +108,9 @@ struct SupportedLanguage: Identifiable, Hashable {
         hasher.combine(code)
     }
 
-    /// Languages supported by Cohere Transcribe 03-2026.
+    /// Languages supported by Cohere Transcribe 03-2026. The model does not detect the language, so there is no
+    /// "automatic" entry: the app's language is one of these, Italian unless the user picks another.
     static let all: [SupportedLanguage] = [
-        SupportedLanguage(code: "auto", name: "Italian default"),
         SupportedLanguage(code: "ar", name: "Arabic"),
         SupportedLanguage(code: "de", name: "German"),
         SupportedLanguage(code: "el", name: "Greek"),
@@ -127,7 +127,15 @@ struct SupportedLanguage: Identifiable, Hashable {
         SupportedLanguage(code: "zh", name: "Chinese"),
     ]
 
+    static let defaultCode = "it"
+
     static func named(_ code: String) -> SupportedLanguage? {
         all.first { $0.code == code }
+    }
+
+    /// The saved app language, or Italian when there is none or the model does not support it. Older versions
+    /// saved "auto" for Italian.
+    static func stored(_ code: String?) -> String {
+        code.flatMap(named)?.code ?? defaultCode
     }
 }

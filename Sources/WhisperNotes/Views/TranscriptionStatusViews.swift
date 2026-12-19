@@ -156,7 +156,7 @@ struct TranscribeSheet: View {
                 .font(.headline)
             Picker("Language", selection: $language) {
                 ForEach(SupportedLanguage.all) { lang in
-                    Text("\(lang.name) (\(lang.code))").tag(lang.code)
+                    Text(lang.name).tag(lang.code)
                 }
             }
             Text("Transcript style: \(state.transcriptStyle.label). Change it in Settings.")

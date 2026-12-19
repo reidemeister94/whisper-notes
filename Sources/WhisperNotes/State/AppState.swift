@@ -109,7 +109,7 @@ public final class AppState: ObservableObject {
     public init() {
         let defaults = UserDefaults.standard
         self.defaults = defaults
-        language = defaults.string(forKey: "language") ?? "auto"
+        language = SupportedLanguage.stored(defaults.string(forKey: "language"))
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
 
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -121,9 +121,6 @@ public final class AppState: ObservableObject {
         backend = .live()
         backendStatus = backend.status()
         engine = TranscriptionEngine(launcher: backend.makeLauncher())
-
-        // A language saved for a removed engine may be one that Cohere does not support.
-        migrateLanguageIfNeeded()
 
         reload()
         prepareNotesFolder()
@@ -145,7 +142,7 @@ public final class AppState: ObservableObject {
         self.db = db
         self.notesFolder = notesFolder
         notesPath = notesFolder.baseURL.path
-        language = "auto"
+        language = SupportedLanguage.defaultCode
         self.hasCompletedSetup = hasCompletedSetup
         transcriptStyle = .clean
         self.backend = backend
@@ -224,12 +221,6 @@ public final class AppState: ObservableObject {
     public func completeSetup() {
         defaults?.set(true, forKey: "hasCompletedSetup")
         hasCompletedSetup = true
-    }
-
-    private func migrateLanguageIfNeeded() {
-        if SupportedLanguage.named(language) == nil {
-            language = "auto"
-        }
     }
 
     /// The note the editor shows: the selection when it holds exactly one note.

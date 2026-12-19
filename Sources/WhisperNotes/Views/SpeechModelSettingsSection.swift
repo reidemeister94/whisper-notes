@@ -132,7 +132,7 @@ private struct SpeechModelAbout: View {
         .padding(.vertical, 2)
         VStack(alignment: .leading, spacing: 4) {
             Text("Languages")
-            Text(SpeechModel.languages.map(\.name).joined(separator: ", "))
+            Text(SupportedLanguage.all.map(\.name).joined(separator: ", "))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
