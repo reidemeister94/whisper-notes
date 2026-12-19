@@ -54,18 +54,8 @@ With continuations only at 6, Alice changed eight texts: seven terms became righ
 | Speed cost on the 113 s and 243 s recordings, under 5% | not measured |
 | Peak memory before and after emptying the cache on the plain path | not measured |
 
-## What the gate still needs
+## Outcome
 
-Run, under the GPU lock and on an idle machine, from `Tools/cohere-backend`:
+The work closed before the gate ran, so boosting was not adopted. The worker code that boosted phrases was removed rather than kept unused: it sat on the decoding path of every request, and code the app never calls is a cost with no user. It stays in the git history, in the commit "feat: boost phrases while decoding when a request lists them", together with its unit tests, and the `--boost` option of the evaluation went with it. What stays is the targeted test set (`term_set.py`, `term_sentences.tsv`, `--set` with term recall) and the cache fix.
 
-```bash
-SET=$(uv run python term_set.py)
-uv run python eval_accuracy.py --set "$SET" --json runs/terms.json
-uv run python eval_accuracy.py --set "$SET" --boost "$SET/terms.txt" --json runs/terms-boost.json
-uv run python eval_accuracy.py --json runs/fleurs.json
-uv run python eval_accuracy.py --boost "$SET/terms.txt" --json runs/fleurs-boost.json
-uv run python eval_accuracy.py --compare baselines/fleurs-it-v1-clean.json runs/fleurs.json
-uv run python eval_accuracy.py --compare runs/fleurs.json runs/fleurs-boost.json
-```
-
-The first FLEURS comparison should list no changed utterance (the default path), the second lists every false insertion. The set's `terms.txt` has 27 terms; the gate asks for about 30 unrelated to FLEURS. Then time the 113 s and 243 s recordings with and without boost, alternating, median of 3, and read the peak memory of a 24-minute transcription with and without the cache change. If it passes, the app's full pass of a note sends the vocabulary's written side as `boost`, the live preview does not, find-and-replace stays as the backstop, and Settings says the words also guide the transcriber.
+To pick the experiment up again, restore that commit, then run the gate under the GPU lock on an idle machine: the term set and FLEURS with and without the boost list, a FLEURS comparison of the default path against the baseline (no changed utterance allowed), the speed of the 113 s and 243 s recordings with and without boost (alternating, median of 3), and the peak memory of a 24-minute transcription. The development runs above suggest lowering the weight below 6 for unclear speech.

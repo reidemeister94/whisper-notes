@@ -195,20 +195,3 @@ def test_term_recall_counts_each_use_and_the_extra_ones() -> None:
 def test_without_terms_the_recall_is_empty() -> None:
     summary = ev.summarize([result("short/a", "short", "il gatto", "il gatto")])
     assert summary["all"]["term_recall"] is None and summary["all"]["term_extra"] == 0
-
-
-def test_a_boost_file_becomes_the_boost_field(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (tmp_path / "boost.txt").write_text("AWS\n\nKubernetes\n")
-    seen = {}
-
-    def fake_run(args):
-        seen["extra"] = args.extra
-        raise SystemExit(0)
-
-    monkeypatch.setattr(ev, "run", fake_run)
-    with pytest.raises(SystemExit):
-        ev.main(["--boost", str(tmp_path / "boost.txt"), "--extra", '{"x": 1}',
-                 "--json", str(tmp_path / "r.json")])  # fmt: skip
-    assert seen["extra"] == {"x": 1, "boost": ["AWS", "Kubernetes"]}

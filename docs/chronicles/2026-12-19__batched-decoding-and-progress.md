@@ -46,4 +46,6 @@ Long audio is about 1.5 times faster, not more, because the encoder now takes mo
 
 ## Left open
 
-Word timestamps are not implemented in the batched path. Upstream computes them from per-piece encoder states; `encode(..., timestamps=True)` returns those states for every row of a batch, so they can be added without changing the loop.
+Word timings were added later on top of the batched path; see [synced transcript](2026-12-19__synced-transcript.md).
+
+The owner's terminal tool, `italian-transcriber`, got its own batched engine the same day. A side-by-side run on 2026-12-19 (M4 Pro, warm model, bf16, median of 3, under CPU load from other work, so single-digit gains are noise) found it about 20% faster on long audio: 24 minutes in 14.8 s against 18.6 s. About half came from its code and half from MLX 0.33. Two of its techniques, tried one at a time on this worker, look worth porting together for about 5 to 7%: forcing the encoder's evaluation every 16 layers instead of after each, and dropping finished rows from the KV cache. Neither has passed the FLEURS comparison yet. Length sorting, a pre-sized cache and a decode batch of 12 gave nothing. A smaller encoder batch (2) saves 0.25 to 0.5 GB with no speed change. MLX 0.33 sped up the other engine by 12 to 16% on audio over 10 minutes but showed no clear gain here, and it needs macOS 15, so the pin stays. The 8-bit weights were slower on long audio there too (+11% on 24 minutes), which confirms bf16.

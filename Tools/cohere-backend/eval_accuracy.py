@@ -1,7 +1,7 @@
 """Score the backend's accuracy on real Italian speech (FLEURS) with a warm worker.
 
 uv run python eval_accuracy.py [--script PATH] [--verbatim] [--extra '{"field": 1}']
-uv run python eval_accuracy.py --set FOLDER [--boost terms.txt]
+uv run python eval_accuracy.py --set FOLDER
 uv run python eval_accuracy.py --compare before.json after.json
 
 The first run downloads the test set into ~/.cache/whisper-notes-eval (see eval_dataset.py).
@@ -281,7 +281,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--extra", type=json_object, default={},
                         help="JSON object merged into every transcribe request.")  # fmt: skip
     parser.add_argument("--set", type=Path, help="Folder of WAVs with .txt references.")
-    parser.add_argument("--boost", type=Path, help="Phrases, one per line, to send as boost.")
     parser.add_argument("--limit", type=int, help="Only the first N utterances, for a quick try.")
     parser.add_argument("--worst", type=int, default=10, help="Worst utterances to list.")
     parser.add_argument("--cache", type=Path, default=eval_dataset.CACHE, help="Test set cache.")
@@ -291,8 +290,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.boost:
-        args.extra = {**args.extra, "boost": lines(args.boost)}
     if args.compare:
         a, b = (json.loads(path.read_text()) for path in args.compare)
         print(compare(a, b))
