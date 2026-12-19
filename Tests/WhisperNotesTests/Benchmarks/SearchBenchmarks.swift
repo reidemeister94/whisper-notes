@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite(.enabled(if: Benchmark.isEnabled), .serialized)
 final class SearchBenchmarks {
-    @Test(arguments: [5000, 20000]) func search(notes: Int) throws {
+    @Test(arguments: [5000, 20000]) func search(notes: Int) async throws {
         let library = try BenchLibrary(notes: notes)
         let appState = library.makeAppState()
         let window = BenchWindow(appState)
@@ -37,23 +37,23 @@ final class SearchBenchmarks {
                 before.forEach(type)
             }, type))
         }
-        rows.append(firstKeyAfterLaunch(library))
+        await rows.append(firstKeyAfterLaunch(library))
         Benchmark.report("Search and sidebar (\(notes.formatted()) notes)", rows)
     }
 
-    /// The first key typed in a window just opened, with the launch work done.
-    private func firstKeyAfterLaunch(_ library: BenchLibrary) -> Benchmark.Row {
-        var launched: (appState: AppState, window: BenchWindow)?
-        let launch = {
-            launched = nil
+    /// The first key typed in a window just opened, once launch has prepared the search index in the background.
+    private func firstKeyAfterLaunch(_ library: BenchLibrary) async -> Benchmark.Row {
+        var samples: [Duration] = []
+        for _ in 0 ..< 3 {
             let appState = library.makeAppState()
-            launched = (appState, BenchWindow(appState))
+            let window = BenchWindow(appState)
+            await appState.searchIndex.prepare(appState.transcriptions)
+            samples.append(ContinuousClock().measure {
+                appState.searchText = "N"
+                window.render()
+            })
         }
-        let type = { (query: String) in
-            launched?.appState.searchText = query
-            launched?.window.render()
-        }
-        return Benchmark.measureSteps("first key after launch (\"N\")", runs: 3, steps: ["N"], reset: launch, type)
+        return Benchmark.row("first key after launch (\"N\")", samples)
     }
 
     private static func prefixes(_ query: String) -> [String] {

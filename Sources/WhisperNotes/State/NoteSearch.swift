@@ -126,7 +126,7 @@ struct SearchableNote {
 /// The folded notes, kept between keystrokes and folded again only for a note that changed since.
 @MainActor
 final class SearchIndex {
-    private struct Entry {
+    private struct Entry: Sendable {
         // Every write of a title or text sets `updatedAt`; the lengths and tags also catch a tag renamed elsewhere.
         let updatedAt: Date
         let titleLength: Int
@@ -149,6 +149,21 @@ final class SearchIndex {
     }
 
     private var entries: [UUID: Entry] = [:]
+
+    /// Folds `notes` off the main thread, so the first search finds them ready. A search before this ends folds what
+    /// it needs itself, and a note that changes meanwhile no longer matches its entry, so it is folded again when
+    /// searched: the result is never stale.
+    func prepare(_ notes: [Transcription]) async {
+        let prepared = await Task.detached(priority: .utility) {
+            Dictionary(notes.map { ($0.id, Entry($0)) }, uniquingKeysWith: { _, last in last })
+        }.value
+        // An entry a search made meanwhile is as new as the note was then, never older than the prepared one.
+        entries = entries.isEmpty ? prepared : entries.merging(prepared) { current, _ in current }
+    }
+
+    var foldedCount: Int {
+        entries.count
+    }
 
     /// The notes `include` keeps that match, title matches first, then tag matches, then text matches, each group in
     /// the order of `notes`.

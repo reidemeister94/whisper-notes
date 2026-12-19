@@ -24,6 +24,18 @@ final class AppStateSearchTests {
         appState.filteredTranscriptions.map(\.title)
     }
 
+    /// The first key after launch finds every note folded, instead of folding the library on the main thread.
+    @Test func launchPreparesTheSearchIndexInTheBackground() async throws {
+        try note("Uno", "la riunione sul budget")
+        try note("Due", "niente di nuovo")
+
+        appState.finishLaunch()
+
+        await eventually { appState.searchIndex.foldedCount == 2 }
+        appState.searchText = "budget"
+        #expect(listed == ["Uno"])
+    }
+
     /// Notes are created oldest first, so the list without a search is newest first.
     @Test func titleMatchesComeFirstThenTagMatchesThenTextMatchesEachNewestFirst() throws {
         try note("Old title deploy")
