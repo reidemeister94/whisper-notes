@@ -1,0 +1,23 @@
+@startuml
+!include <C4/C4_Component>
+!include c4.iuml
+
+Container_Boundary(app, "App") {
+    Component(views, "Views", "SwiftUI", "Sidebar, note list, note editor, audio player bar")
+    Component(state, "AppState", "ObservableObject, main actor", "Notes, selection, settings; +Search, +Selection")
+    Component(draft, "NoteDraft", "ObservableObject", "Title and text being edited")
+    Component(search, "NoteSearch + SearchIndex", "Swift, UTF-8 bytes", "Every word in title, tags or text; ranks; passages")
+    Component(player, "AudioPlayback", "AVAudioPlayer", "Play, seek, 1x to 2x speed")
+    Component(storage, "Database + NotesFolder", "see the storage view", "Write the note, then export it")
+}
+ContainerDb(audio, "Audio folder", "WAV, 16 kHz mono")
+
+Rel(views, state, "Reads, calls")
+Rel(views, draft, "Binds the editor to")
+Rel(draft, state, "Each edit restarts the 3 s autosave")
+Rel(state, search, "The typed search, the notes")
+Rel(state, storage, "Saves the draft")
+Rel(views, player, "Plays")
+Rel(player, audio, "Reads WAV")
+SHOW_LEGEND()
+@enduml

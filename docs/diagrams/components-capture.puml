@@ -1,0 +1,29 @@
+@startuml
+!include <C4/C4_Component>
+!include c4.iuml
+
+Container_Boundary(app, "App") {
+    Component(views, "Views", "SwiftUI", "Recording sheet, menu bar menu, Record button")
+    Component(capture, "QuickCapture", "ObservableObject, Carbon hot key", "Runs every take on the one recorder")
+    Component(state, "AppState", "ObservableObject, main actor", "Saves the take, transcribes it; +QuickCapture")
+    Component(recorder, "AudioRecorder", "AVAudioEngine", "Input tap in the hardware format")
+    Component(writer, "RecordingWriter + SpeechSegmenter", "AVAudioConverter, Accelerate", "16 kHz WAV, level meter, speech segments")
+    Component(preview, "LivePreview", "ObservableObject", "Draft text while recording")
+    Component(paste, "AutoPaste + PasteDecision", "Accessibility, CGEvent", "Pastes a quick capture, or says why not")
+}
+ContainerDb(audio, "Audio folder", "WAV, 16 kHz mono")
+System_Ext(front, "The app you were using", "In front at Stop")
+
+Rel(views, capture, "Start, stop, sheet options")
+Rel(capture, recorder, "Start, stop")
+Rel(recorder, writer, "Input buffers")
+Rel(writer, audio, "Appends samples")
+Rel_U(writer, capture, "Speech segments")
+Rel(capture, preview, "Segments, while a sheet shows the take")
+Rel(preview, state, "Each segment, to transcribe")
+Rel(capture, state, "Saves the take")
+Rel(capture, paste, "Text just copied, app at Stop")
+Rel_D(paste, front, "One Command-V")
+Lay_D(recorder, paste)
+SHOW_LEGEND()
+@enduml
