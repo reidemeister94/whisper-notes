@@ -185,7 +185,7 @@ public final class AppState: ObservableObject {
         updateTranscription(note)
     }
 
-    private func loadDraft() {
+    func loadDraft() {
         let note = selectedTranscription
         draftBase = note
         draftTitle = note?.title ?? ""
@@ -268,7 +268,7 @@ public final class AppState: ObservableObject {
         guard persist({ try db.insertTranscription(t) }) else { return nil }
         notesFolder.write(t, folderName: folderName(for: folderId))
         exportAudio(of: [t])
-        reload()
+        applyInserted(t)
         showNewNote(t.id)
         return t.id
     }
@@ -297,15 +297,14 @@ public final class AppState: ObservableObject {
         if updated.audioFilename != old?.audioFilename {
             exportAudio(of: [updated])
         }
-
-        reload()
+        applyUpdated([updated])
     }
 
     func deleteTranscription(_ t: Transcription) {
         deleteNotes([t.id])
     }
 
-    /// One transaction and one reload for any number of notes. Their recordings go with the rows; a note still
+    /// One transaction and one list update for any number of notes. Their recordings go with the rows; a note still
     /// importing or transcribing drops its result when it finds the note gone.
     func deleteNotes(_ ids: Set<UUID>) {
         // Read fresh: the autosave may have renamed a note since its id was captured.
@@ -318,7 +317,7 @@ public final class AppState: ObservableObject {
             draftBase = nil // discard edits to a note being deleted
         }
         selectedNoteIds.subtract(ids)
-        reload()
+        applyDeleted(ids)
     }
 
     /// The single-note actions take the note a view rendered but change only their field of the stored note, so

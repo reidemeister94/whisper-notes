@@ -62,7 +62,7 @@ extension AppState {
         return !uuidStrings.isEmpty
     }
 
-    /// One transaction, one Markdown write per changed note and one reload, however many notes change.
+    /// One transaction, one Markdown write per changed note and one list update, however many notes change.
     private func updateNotes(_ ids: Set<UUID>, _ change: (inout Transcription) -> Void) {
         let now = Date()
         let pairs: [(old: Transcription, new: Transcription)] = transcriptions.compactMap { old in
@@ -80,6 +80,6 @@ extension AppState {
                 previousTitle: old.title, previousFolderName: folderName(for: old.folderId)
             )
         }
-        reload()
+        applyUpdated(pairs.map(\.new))
     }
 }
