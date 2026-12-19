@@ -7,13 +7,15 @@ paths:
 
 TextField `.onSubmit` fires only on Enter, NOT on focus loss. Commit pending state (e.g. a new folder name) before any action the user can trigger by clicking a button (e.g. Start Recording), or the pending value is lost.
 
+Names typed in the sidebar (a folder's name, a new tag) use `InlineNameField`: focused when it appears, saved on Enter and on focus loss, dropped on Esc. The new-tag field does not save on focus loss, because choosing its color takes the focus. The folder being named is `AppState.folderBeingRenamed`, so a menu command can start it.
+
 Sidebar `Section` must use an `isExpanded:` binding — required for reliable rendering when data changes dynamically (e.g. first folder creation transitions empty → non-empty).
 
 Keyboard shortcuts (defined in `AppCommands.swift`):
 | Shortcut | Action |
 |----------|--------|
 | Cmd+N | New Recording: starts a take and shows the sheet, reopening the main window if it is closed (the default New Window command is removed) |
-| Cmd+Shift+N | New Folder |
+| Cmd+Shift+N | New Folder: like Finder, the folder is created at once with its name in a text field in the sidebar; the sidebar's + does the same |
 | Cmd+S | Save the note's edits now (File > Save) |
 | Cmd+A | Select every note in the list; in a text field it selects text, because the field answers first |
 | Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count. Pressed while a text field or the editor has focus, Cmd+Delete deletes to the start of the line instead (`DeleteCommand`), because a menu shortcut runs before the field sees the key |

@@ -20,7 +20,8 @@ public struct AppCommands: Commands {
             .keyboardShortcut("n", modifiers: [.command])
 
             Button("New Folder") {
-                state.createFolder(name: "New Folder")
+                MainWindow.show(openWindow)
+                state.newFolder()
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
 

@@ -73,6 +73,8 @@ public final class AppState: ObservableObject {
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var notesToDelete: Set<UUID>?
     @Published var folderToDelete: Folder?
+    /// The folder whose name the sidebar shows in a text field.
+    @Published var folderBeingRenamed: UUID?
 
     /// User-facing error message (setting non-nil triggers an alert)
     @Published var errorMessage: String?
