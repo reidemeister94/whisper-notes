@@ -5,10 +5,13 @@ participant "Note editor" as Editor <<component>>
 participant "NoteDraft" as Draft <<component>>
 participant "AppState" as State <<component>>
 participant "Database +\nNotesFolder" as Store <<component>>
+participant "TranscriptSync +\nTranscriptTimeline" as Sync <<component>>
+participant "AudioPlayback" as Player <<component>>
 
 User -> Editor: select a note
 Editor -> State: select the note
 State -> State: save the previous draft,\nload this note into the draft
+State -> Store: read this note's word timings,\nonly if its last transcription changed
 User -> Editor: type
 Editor -> Draft: title or text changes
 Draft -> State: restart the 3 s autosave timer
@@ -18,4 +21,15 @@ note over State, Store
   Also saved at once on Command-S, Enter in the title,
   a change of selection, the editor closing and app quit
 end note
+== Playing from a word, when the note has timings ==
+User -> Editor: Option-click a word, Play from Here,\nor Command-Return at the cursor
+Editor -> Sync: the character under the pointer or the cursor
+opt the text changed since the last match
+  Sync -> Sync: match the text to the stored words,\n0.19 to 1.54 ms on 4,000 words
+end
+Sync -> Player: seek to the word's start and play
+loop 30 times a second while playing
+  Player --> Sync: the clock
+  Sync -> Editor: highlight the word at the playhead, only when it changes;\nfollow it if the last word was visible and nothing was typed for 3 s
+end
 @enduml

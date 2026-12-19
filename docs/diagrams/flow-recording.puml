@@ -27,18 +27,18 @@ opt no sheet on screen
   Capture -> State: put back the list and the note you had open
 end
 State -> Engine: transcribe the WAV in the language\nand transcript style of the take
-Engine -> Worker: {"op":"transcribe", ...}
+Engine -> Worker: {"op":"transcribe", ..., "timestamps":true}
 opt the audio is longer than one 35 s piece, after each batch of 8 pieces
   Worker --> Engine: {"event":"progress", "done":16, "total":45}
   Engine --> State: 16 of 45 pieces done: the note\nreads "Transcribing… 36%"
 end
-Worker --> Engine: {"ok":true, "text":"..."}
-Engine --> State: text
+Worker --> Engine: {"ok":true, "text":"...", "words":[...]}
+Engine --> State: text and word timings
 State -> State: apply the vocabulary
 opt the title is still automatic
   State -> State: title from the first words
 end
-State -> Store: update the note and the time of the answer,\nrewrite its files, renamed with a new title
+State -> Store: in one transaction, the note, its word timings\nand the time of the answer; rewrite its files
 opt no sheet on screen, the clipboard setting on,\nand nothing copied since Stop
   State --> Capture: the note's state clears
   Capture -> Capture: copy the text to the clipboard

@@ -36,6 +36,12 @@ entity "transcription_tags" as links {
   transcription_id : TEXT <<PK, FK>>
   tag_id : TEXT <<PK, FK>>
 }
+entity "word_timings" as timings {
+  note_id : TEXT <<PK, FK>>
+  --
+  words : TEXT, one word per line
+  times : BLOB, start and end of each word, 32-bit ms
+}
 entity "vocabulary" as vocab {
   id : TEXT <<PK>>
   --
@@ -46,5 +52,6 @@ entity "vocabulary" as vocab {
 folders |o--o{ notes : "holds\n(delete: SET NULL)"
 notes ||--o{ links : "has\n(delete: CASCADE)"
 tags ||--o{ links : "labels\n(delete: CASCADE)"
+notes ||--o| timings : "timed by\n(delete: CASCADE)"
 notes -[hidden]right- vocab
 @enduml
