@@ -1,0 +1,21 @@
+@startuml
+!include <C4/C4_Context>
+!include c4.iuml
+
+Person(user, "You", "Records, reads and edits voice notes")
+System_Ext(mic, "Microphone", "Built-in, USB or Bluetooth input")
+System(app, "WhisperNotes", "Mac app: records, transcribes on the Mac, and keeps notes in folders and tags")
+System_Ext(notes, "Notes folder", "Whisper Notes in Documents by default: one folder per note, with Markdown and an .m4a copy of the audio")
+System_Ext(hf, "Hugging Face Hub", "Hosts the Cohere Transcribe 2 weights")
+System_Ext(pypi, "Python Package Index", "Hosts MLX-Audio and its dependencies")
+
+Rel(user, app, "Records, also by global shortcut; edits and searches")
+Rel_L(mic, app, "Audio")
+Rel(app, notes, "Writes each note after each save")
+Rel(user, notes, "Opens in Finder, Obsidian or any editor")
+Rel_L(hf, app, "Model, about 4.3 GB, once", $tags="setup")
+Rel_L(pypi, app, "Packages, through uv", $tags="setup")
+Lay_D(hf, pypi)
+Lay_R(user, mic)
+SHOW_LEGEND()
+@enduml

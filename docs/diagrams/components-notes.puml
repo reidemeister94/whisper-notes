@@ -1,0 +1,35 @@
+@startuml
+!include <C4/C4_Component>
+!include c4.iuml
+
+Container_Boundary(app, "App") {
+    Component(views, "Views", "SwiftUI", "Sidebar, note list, note editor, audio player bar")
+    Component(state, "AppState", "ObservableObject, main actor", "Notes, folders, tags, selection, settings")
+    Component(draft, "NoteDraft", "ObservableObject", "Title and text being edited")
+    Component(player, "AudioPlayback", "AVAudioPlayer", "Play, seek, 1x to 2x speed")
+    Component(database, "Database", "SQLite C API", "Tables, migrations, audio folder path")
+    Component(folder, "NotesFolder", "Foundation", "Layout of the notes folder, rebuild")
+    Component(compressor, "AudioCompressor", "AVAudioFile, serial queue", "WAV to AAC, one note at a time")
+    Component(recovery, "WAVRecovery", "Foundation", "Repairs unclosed WAV headers")
+}
+ContainerDb(db, "whisper-notes.db", "SQLite, WAL")
+ContainerDb(audio, "Audio folder", "WAV, 16 kHz mono")
+System_Ext(notes, "Notes folder", ".md and .m4a")
+
+Rel(views, state, "Reads, calls")
+Rel(views, draft, "Binds the editor to")
+Rel(views, player, "Plays")
+Rel_U(draft, state, "Each edit restarts the 3 s autosave")
+Rel(state, database, "1. Writes")
+Rel(state, folder, "2. Exports, if the write succeeded")
+Rel(state, compressor, "3. Encodes missing audio copies")
+Rel(state, recovery, "At launch, for WAVs no note references")
+Rel(database, db, "SQL")
+Rel(database, audio, "Deletes a note's WAV")
+Rel(folder, notes, "Writes, moves, deletes the note's files")
+Rel(compressor, audio, "Reads WAV")
+Rel(compressor, folder, "Hands over the finished .m4a")
+Rel(recovery, audio, "Fixes the header sizes")
+Rel(player, audio, "Reads WAV")
+SHOW_LEGEND()
+@enduml

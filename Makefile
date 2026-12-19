@@ -1,5 +1,5 @@
 .PHONY: clean setup-dev-env install-tools build build-release test bench screenshots lint lint-fix format app-bundle \
-       fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
+       diagrams fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 # Sets SDKROOT/TOOLCHAIN_DIR when only the Command Line Tools are installed; a no-op with Xcode.
@@ -23,6 +23,7 @@ help:
 	@echo "  test           Run all tests"
 	@echo "  bench          Run the opt-in benchmarks (release build)"
 	@echo "  screenshots    Render the README images into docs/images"
+	@echo "  diagrams       Render the changed diagrams in docs/diagrams to SVG"
 	@echo "  lint           Run SwiftLint"
 	@echo "  lint-fix       Run SwiftLint with auto-fix"
 	@echo "  format         Run SwiftFormat (auto-fix)"
@@ -65,6 +66,10 @@ bench:
 # Renders the real views on demo data into docs/images; `make test` skips the suite.
 screenshots:
 	WHISPER_NOTES_SCREENSHOTS="$(CURDIR)/docs/images" $(DEV_ENV) swift test --filter ReadmeScreenshots
+
+# Renders the PlantUML sources in docs/diagrams to a light and a dark SVG each; needs plantuml (brew install plantuml).
+diagrams:
+	Tools/diagrams
 
 # ─── Lint & Format ───────────────────────────────────────────────────
 

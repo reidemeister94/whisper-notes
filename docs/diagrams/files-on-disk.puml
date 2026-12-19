@@ -1,0 +1,54 @@
+@startuml
+!include theme.iuml
+left to right direction
+skinparam folder {
+    BackgroundColor $PANEL
+    BorderColor $LINE
+    FontColor $FG
+}
+skinparam file {
+    BackgroundColor $COMPONENT
+    BorderColor $COMPONENT_LINE
+    FontColor #000000
+}
+skinparam database {
+    BackgroundColor $CONTAINER
+    BorderColor $CONTAINER_LINE
+    FontColor #ffffff
+}
+
+folder "<U+007E>/Library/Application Support/WhisperNotes" as support {
+    database "whisper-notes.db\n<size:11>plus -wal and -shm while open</size>" as db
+    folder "Audio" {
+        file "3F2A9C1E-….wav\n<size:11>one recording per note, named by a new UUID</size>" as wav
+        file ".import-<note id>.wav\n<size:11>an import still converting, hidden</size>" as partial
+    }
+    folder "CohereBackend" {
+        folder "venv" {
+            file "bin/python" as python
+            file "requirements.sha256\n<size:11>hash of the bundled requirements.txt</size>" as stamp
+        }
+        file "worker.log\n<size:11>worker stderr, starts over above 1 MB</size>" as log
+    }
+}
+
+folder "<U+007E>/Documents/Whisper Notes\n<size:11>the notes folder, changed in Settings</size>" as notes {
+    file ".whisper-notes-export\n<size:11>layout version, today 3</size>" as marker
+    folder "Grocery list 0B7D41A2\n<size:11>a typed note in Uncategorized</size>" {
+        file "Grocery list.md" as typed
+    }
+    folder "Work" {
+        folder "Recording 2026-12-18 1530 3F2A9C1E" {
+            file "Recording 2026-12-18 1530.md" as md
+            file "Recording 2026-12-18 1530.m4a" as m4a
+        }
+    }
+}
+
+folder "<U+007E>/.cache/huggingface/hub" as hub {
+    folder "models<U+002D><U+002D>CohereLabs<U+002D><U+002D>cohere-transcribe-2.0\n<size:11>about 4.3 GB</size>" as model
+}
+
+db ..> md : exported after each save
+wav ..> m4a : AAC copy, mono, 32 kbit/s
+@enduml

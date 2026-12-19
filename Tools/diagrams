@@ -1,0 +1,59 @@
+#!/bin/sh
+# Renders the PlantUML diagrams in docs/diagrams into a light and a dark SVG each, or checks that they are current.
+#   Tools/diagrams          render the diagrams whose sources changed (needs plantuml: brew install plantuml)
+#   Tools/diagrams --all    render every diagram
+#   Tools/diagrams --check  fail when an SVG is missing or older than its sources (needs only shasum)
+# Each SVG ends with a comment that holds the SHA-256 of its sources: the .puml file and the shared .iuml files.
+# The check compares that hash, so it never runs PlantUML and gives the same answer on every Mac and in CI.
+set -eu
+
+dir="$(cd "$(dirname "$0")/.." && pwd)/docs/diagrams"
+mode="${1:-}"
+
+source_hash() { # $1: a .puml file
+    cat "$1" "$dir"/*.iuml | shasum -a 256 | cut -d ' ' -f 1
+}
+
+stamp_of() { # $1: an SVG file; prints the hash in its last line, or nothing
+    [ -f "$1" ] && tail -n 1 "$1" | sed -n 's/^<!-- sources-sha256: \([0-9a-f]*\) -->$/\1/p'
+}
+
+is_current() { # $1: a .puml file
+    name="$(basename "$1" .puml)"
+    hash="$(source_hash "$1")"
+    [ "$(stamp_of "$dir/$name-light.svg")" = "$hash" ] && [ "$(stamp_of "$dir/$name-dark.svg")" = "$hash" ]
+}
+
+stale=""
+for source in "$dir"/*.puml; do
+    if [ "$mode" = "--all" ] || ! is_current "$source"; then
+        stale="$stale $source"
+    fi
+done
+
+if [ "$mode" = "--check" ]; then
+    [ -z "$stale" ] && exit 0
+    echo "These diagrams are out of date with their sources. Run 'make diagrams' and commit the SVGs:" >&2
+    for source in $stale; do echo "  ${source#"$dir"/}" >&2; done
+    exit 1
+fi
+
+[ -z "$stale" ] && { echo "Every diagram is up to date."; exit 0; }
+command -v plantuml >/dev/null 2>&1 || { echo "plantuml not found. Install it with: brew install plantuml" >&2; exit 1; }
+
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+# One JVM per theme renders every stale diagram. -nometadata leaves the source out of the SVG.
+# shellcheck disable=SC2086
+plantuml -tsvg -nometadata -failfast2 -o "$out/light" $stale
+# shellcheck disable=SC2086
+plantuml -tsvg -nometadata -failfast2 -DDARK=1 -o "$out/dark" $stale
+
+for source in $stale; do
+    name="$(basename "$source" .puml)"
+    hash="$(source_hash "$source")"
+    for theme in light dark; do
+        { cat "$out/$theme/$name.svg"; printf '\n<!-- sources-sha256: %s -->\n' "$hash"; } >"$dir/$name-$theme.svg"
+    done
+    echo "Rendered $name"
+done

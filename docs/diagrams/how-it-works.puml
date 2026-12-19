@@ -1,0 +1,18 @@
+@startuml
+!include <C4/C4_Container>
+!include c4.iuml
+LAYOUT_LEFT_RIGHT()
+
+Person(user, "You", "Speak after Record, Command-N or Control-Shift-Space")
+Boundary(mac, "Your Mac, offline") {
+    Container(app, "WhisperNotes", "Mac app", "Records 16 kHz audio and saves the note at once")
+    Container(model, "Cohere Transcribe 2", "Speech model on MLX", "Turns the recording into text in seconds")
+    ContainerDb(db, "Notes database", "SQLite", "The one source of truth")
+}
+System_Ext(notes, "Notes folder", "One folder per note: Markdown and an .m4a copy of the audio. Open it in Finder or Obsidian")
+
+Rel(user, app, "Voice")
+BiRel(app, model, "Recording in, text out")
+Rel(app, db, "Saves")
+Rel(app, notes, "Exports after each save")
+@enduml

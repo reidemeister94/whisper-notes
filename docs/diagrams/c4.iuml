@@ -1,0 +1,17 @@
+' C4 views (context, containers, components): include it after the C4-PlantUML library.
+!include theme.iuml
+!$LEGEND_TITLE_COLOR = $FG
+UpdateElementStyle("person", $bgColor=$PERSON, $borderColor=$PERSON_LINE)
+UpdateElementStyle("system", $bgColor=$SYSTEM, $borderColor=$SYSTEM_LINE)
+UpdateElementStyle("container", $bgColor=$CONTAINER, $borderColor=$CONTAINER_LINE)
+UpdateElementStyle("component", $bgColor=$COMPONENT, $borderColor=$COMPONENT_LINE)
+UpdateElementStyle("external_system", $bgColor=$EXTERNAL, $borderColor=$EXTERNAL_LINE)
+UpdateElementStyle("external_container", $bgColor=$EXTERNAL, $borderColor=$EXTERNAL_LINE)
+UpdateElementStyle("external_component", $bgColor=$EXTERNAL, $borderColor=$EXTERNAL_LINE)
+UpdateRelStyle($MUTED, $LINE)
+UpdateBoundaryStyle($elementName="system", $fontColor=$FG, $borderColor=$LINE)
+UpdateBoundaryStyle($elementName="container", $fontColor=$FG, $borderColor=$LINE)
+UpdateBoundaryStyle($fontColor=$FG, $borderColor=$LINE)
+' A dashed arrow happens only while the speech model is installed.
+AddRelTag("setup", $textColor=$MUTED, $lineColor=$LINE, $lineStyle=DashedLine(), $legendText="only while the speech model is installed")
+hide stereotype

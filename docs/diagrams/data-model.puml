@@ -1,0 +1,47 @@
+@startuml
+!include theme.iuml
+hide circle
+hide methods
+skinparam linetype ortho
+
+entity "folders" as folders {
+  id : TEXT <<PK>>
+  --
+  name : TEXT
+  sort_order : INTEGER
+  created_at : TEXT
+}
+entity "transcriptions" as notes {
+  id : TEXT <<PK>>
+  --
+  title : TEXT
+  content : TEXT, empty until transcribed
+  folder_id : TEXT <<FK>>, NULL means Uncategorized
+  is_favorite : INTEGER, 0 or 1
+  duration : REAL, seconds of audio
+  audio_filename : TEXT, <UUID>.wav in the Audio folder
+  created_at : TEXT
+  updated_at : TEXT
+}
+entity "tags" as tags {
+  id : TEXT <<PK>>
+  --
+  name : TEXT, unique
+  color : TEXT, such as #0A84FF
+}
+entity "transcription_tags" as links {
+  transcription_id : TEXT <<PK, FK>>
+  tag_id : TEXT <<PK, FK>>
+}
+entity "vocabulary" as vocab {
+  id : TEXT <<PK>>
+  --
+  heard : TEXT, what the model writes
+  written : TEXT, what you want
+}
+
+folders |o--o{ notes : "holds\n(delete: SET NULL)"
+notes ||--o{ links : "has\n(delete: CASCADE)"
+tags ||--o{ links : "labels\n(delete: CASCADE)"
+notes -[hidden]right- vocab
+@enduml

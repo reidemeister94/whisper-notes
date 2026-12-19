@@ -1,0 +1,38 @@
+@startuml
+!include <C4/C4_Container>
+!include c4.iuml
+
+Person(user, "You", "Records, reads and edits voice notes")
+System_Ext(mic, "Microphone", "Built-in, USB or Bluetooth")
+
+System_Boundary(mac, "WhisperNotes on your Mac") {
+    Container(app, "App", "Swift, SwiftUI, AVFoundation", "Windows, menu bar item, recording, notes, export")
+    Container(worker, "Transcription worker", "Python 3.12, MLX-Audio", "Started on demand, stopped after 5 idle minutes")
+    Container(setup, "Setup script", "bash, uv", "Runs only while you install the speech model")
+    ContainerDb(db, "Database", "SQLite, WAL", "whisper-notes.db")
+    ContainerDb(audio, "Audio folder", "WAV, 16 kHz mono", "One recording per note")
+    ContainerDb(venv, "Python environment", "uv venv", "venv, stamp, worker.log")
+    ContainerDb(cache, "Model cache", "Hugging Face cache", "About 4.3 GB")
+}
+
+System_Ext(notes, "Notes folder", "One folder per note: .md and .m4a")
+System_Ext(hf, "Hugging Face Hub", "Model weights")
+System_Ext(pypi, "Python Package Index", "MLX-Audio and dependencies")
+
+Rel(user, app, "Uses")
+Rel(mic, app, "Audio buffers")
+Rel(app, db, "Reads and writes notes")
+Rel(app, audio, "Writes recordings")
+Rel_L(app, notes, "Exports text and audio copies")
+BiRel(app, worker, "JSON Lines")
+Rel(app, setup, "Runs, shows its output", $tags="setup")
+Rel(app, venv, "Checks the stamp")
+Rel(worker, audio, "Reads WAV")
+Rel(worker, venv, "Runs on, logs to")
+Rel(worker, cache, "Loads the model")
+Rel(setup, venv, "Builds", $tags="setup")
+Rel(setup, cache, "First load fills", $tags="setup")
+Rel_U(pypi, setup, "Packages", $tags="setup")
+Rel_U(hf, cache, "Downloaded once", $tags="setup")
+SHOW_LEGEND()
+@enduml
