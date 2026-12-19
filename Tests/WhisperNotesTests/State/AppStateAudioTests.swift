@@ -133,9 +133,10 @@ final class AppStateAudioTests {
         await eventually { appState.transcriptionStates.isEmpty }
 
         let recovered = try #require(appState.transcriptions.first { $0.audioFilename == "crashed.wav" })
-        #expect(recovered.title.hasPrefix("Recovered recording "))
         #expect(recovered.duration == 3)
         #expect(recovered.content == "text of \(folder.appendingPathComponent("crashed.wav").path)")
+        #expect(recovered.hasAutomaticTitle)
+        #expect(recovered.title == NoteTitle.fromText(recovered.content))
         #expect(appState.transcriptions.count == 2)
         #expect(Set(storedAudio) == ["crashed.wav", "empty.wav", "kept.wav"])
     }

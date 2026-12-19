@@ -176,6 +176,9 @@ public final class AppState: ObservableObject {
         autosaveTask?.cancel()
         autosaveTask = nil
         guard hasUnsavedDraft, var note = transcriptions.first(where: { $0.id == draftBase?.id }) else { return }
+        if draftTitle != draftBase?.title {
+            note.hasAutomaticTitle = false
+        }
         note.title = draftTitle
         note.content = draftContent
         draftBase = nil

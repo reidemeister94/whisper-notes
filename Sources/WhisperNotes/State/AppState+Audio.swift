@@ -25,7 +25,8 @@ extension AppState {
             let recorded = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             guard let id = createTranscription(
                 title: "Recovered recording \(recorded.formatted(date: .abbreviated, time: .shortened))",
-                content: "", folderId: nil, duration: duration, audioFilename: name, language: language
+                content: "", folderId: nil, duration: duration, audioFilename: name, language: language,
+                hasAutomaticTitle: true
             ) else { continue }
             transcribe(noteId: id, language: language)
         }

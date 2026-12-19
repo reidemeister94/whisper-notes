@@ -142,6 +142,77 @@ final class AppStateTranscriptionTests {
         #expect(workers.requests.last?.language == "fr")
     }
 
+    // MARK: - Title from the first words
+
+    @Test func aRecordingLeftUntitledIsTitledFromItsFirstWordsAndItsFolderFollows() async throws {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        try appState.saveRecording(makeRecording(), title: nil, folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        let dated = try #require(note(id))
+        #expect(dated.title.hasPrefix("Recording "))
+        #expect(dated.hasAutomaticTitle)
+        let datedFolder = appState.markdownURL(of: dated).deletingLastPathComponent()
+
+        await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
+        try #require(workers.launched.first).answer(held[0], text: "Comprare il latte. Poi chiamare Marco.")
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        let titled = try #require(note(id))
+        #expect(titled.title == "Comprare il latte")
+        #expect(titled.hasAutomaticTitle)
+        #expect(appState.draftTitle == "Comprare il latte")
+        #expect(FileManager.default.fileExists(atPath: appState.markdownURL(of: titled).path))
+        #expect(!FileManager.default.fileExists(atPath: datedFolder.path))
+    }
+
+    @Test func aTypedTitleIsNeverReplaced() async throws {
+        try appState.saveRecording(makeRecording(), title: "Recording 2026-12-18 15:30", folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        #expect(note(id)?.title == "Recording 2026-12-18 15:30")
+        #expect(note(id)?.hasAutomaticTitle == false)
+    }
+
+    @Test func aTitleTheUserEditsBeforeTheTextArrivesIsKept() async throws {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        try appState.saveRecording(makeRecording(), title: nil, folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+
+        appState.draftTitle = "Spesa"
+        await eventually { held.count == 1 }
+        try #require(!held.isEmpty)
+        try #require(workers.launched.first).answer(held[0], text: "Comprare il latte.")
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        #expect(note(id)?.title == "Spesa")
+        #expect(note(id)?.hasAutomaticTitle == false)
+        #expect(note(id)?.content == "Comprare il latte.")
+    }
+
+    @Test func anAutomaticTitleFollowsTheTextWhenTranscribedAgain() async throws {
+        workers.respond = { worker, request in worker.answer(request, text: "Prima versione.") }
+        try appState.saveRecording(makeRecording(), title: nil, folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { note(id)?.title == "Prima versione" }
+
+        workers.respond = { worker, request in worker.answer(request, text: "Seconda versione.") }
+        appState.transcribe(noteId: id, language: "it")
+        await eventually { note(id)?.title == "Seconda versione" }
+    }
+
+    @Test func withoutSpeechTheDatedTitleStays() async throws {
+        workers.respond = { worker, request in worker.answer(request, text: "") }
+        try appState.saveRecording(makeRecording(), title: nil, folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { appState.transcriptionStates[id]?.isTranscribing != true }
+
+        #expect(note(id)?.title.hasPrefix("Recording ") == true)
+    }
+
     // MARK: - The note's language
 
     @Test func aRecordingRemembersItsLanguageForRetry() async throws {

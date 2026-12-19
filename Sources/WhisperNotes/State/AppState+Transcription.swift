@@ -57,13 +57,14 @@ extension AppState {
 
     /// Saves the recording as a note at once, closes the sheet, and transcribes in the background.
     /// Quitting meanwhile loses nothing: the note and its audio already exist and can be transcribed later.
-    func saveRecording(_ recording: Recording, title: String, folderId: UUID?, language: String?) {
+    /// A nil title is left to the app: dated now, the first words of the text once it arrives.
+    func saveRecording(_ recording: Recording, title: String?, folderId: UUID?, language: String?) {
         showRecording = false
         let language = language ?? self.language
         guard let filename = storeAudio(recording.url),
               let id = createTranscription(
-                  title: title, content: "", folderId: folderId, duration: recording.duration, audioFilename: filename,
-                  language: language
+                  title: title ?? NoteTitle.dated(at: Date()), content: "", folderId: folderId,
+                  duration: recording.duration, audioFilename: filename, language: language, hasAutomaticTitle: title == nil
               )
         else { return }
         transcribe(noteId: id, language: language)
@@ -150,6 +151,9 @@ extension AppState {
         }
         guard var note = transcriptions.first(where: { $0.id == noteId }) else { return }
         note.content = applyVocabulary(to: text)
+        if note.hasAutomaticTitle, let title = NoteTitle.fromText(note.content) {
+            note.title = title
+        }
         updateTranscription(note)
         transcriptionStates[noteId] = nil
     }

@@ -152,7 +152,7 @@ private struct TakeOptionsForm: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $options.title)
+            TextField("Title", text: $options.title, prompt: Text("Title from the first words"))
             if let name = options.newFolderName {
                 HStack {
                     TextField("New folder", text: Binding(get: { name }, set: { options.newFolderName = $0 }))
