@@ -21,7 +21,7 @@ help:
 	@echo "  build          Debug build"
 	@echo "  build-release  Release build"
 	@echo "  test           Run all tests"
-	@echo "  bench          Run the opt-in benchmarks (release build)"
+	@echo "  bench          Run the opt-in benchmarks (release build; BENCH=<suite> for one)"
 	@echo "  library        Open the app on a generated library (NOTES=20000), never on your data"
 	@echo "  profile        Profile the app on that library (Instruments with Xcode, signposts and sample without)"
 	@echo "  screenshots    Render the README images into docs/images"
@@ -62,9 +62,11 @@ test:
 	$(DEV_ENV) swift test
 
 # Release build for realistic timings; -enable-testing keeps @testable import working. One suite at a time, so no
-# suite times its work while another loads the machine.
+# suite times its work while another loads the machine. BENCH=SearchBenchmarks runs one suite.
+BENCH ?= Benchmarks
+
 bench:
-	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --no-parallel --filter Benchmarks
+	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --no-parallel --filter $(BENCH)
 
 # A generated library in a temp folder, for trying the app at scale and profiling it; your data is never opened.
 NOTES ?= 20000

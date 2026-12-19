@@ -2,6 +2,7 @@
 extension AppState {
     func finishLaunch() {
         Signposts.interval("Finish launch") {
+            prepareSearchIndex()
             prepareNotesFolder()
             recoverInterruptedRecordings()
         }

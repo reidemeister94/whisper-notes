@@ -18,6 +18,13 @@ extension AppState {
         }
     }
 
+    /// Called once at launch: folding 20,000 notes takes about 160 ms, which the first key would otherwise wait for.
+    func prepareSearchIndex() {
+        Task { [searchIndex, transcriptions] in
+            await searchIndex.prepare(transcriptions)
+        }
+    }
+
     func matchesSidebar(_ t: Transcription) -> Bool {
         switch sidebarSelection {
         case .all, nil:

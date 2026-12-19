@@ -37,7 +37,7 @@ To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your 
 | `make build` | Debug build |
 | `make build-release` | Release build |
 | `make test` | Runs every Swift test; the benchmarks and the integration test skip themselves |
-| `make bench` | Runs the benchmarks on a release build, one suite at a time |
+| `make bench` | Runs the benchmarks on a release build, one suite at a time; `BENCH=SearchBenchmarks` runs only the suites whose name contains it |
 | `make library` | Opens the app on a generated library of `NOTES` notes (20,000 by default) in a temp folder |
 | `make profile` | Profiles the app on that library: an Instruments trace with Xcode, signpost durations and a sample without |
 | `make screenshots` | Renders the README images into `docs/images` |

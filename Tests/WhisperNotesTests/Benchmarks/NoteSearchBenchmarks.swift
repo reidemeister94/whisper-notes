@@ -6,7 +6,7 @@ import Testing
 @MainActor
 @Suite(.enabled(if: Benchmark.isEnabled), .serialized)
 final class NoteSearchBenchmarks {
-    @Test(arguments: [5000, 20000]) func search(notes: Int) throws {
+    @Test(arguments: [5000, 20000]) func search(notes: Int) async throws {
         let temp = try TemporaryDirectory()
         let db = Database(path: temp.path("bench.db"))
         try SyntheticLibrary.fill(db, notes: notes)
@@ -27,9 +27,19 @@ final class NoteSearchBenchmarks {
             }
         }
         let miss = try #require(NoteSearch("ciaone"))
-        rows.append(Benchmark.measure("first search after launch (folds every note)", runs: 3) {
+        rows.append(Benchmark.measure("first search before the index is ready (folds every note)", runs: 3) {
             _ = SearchIndex().results(of: miss, in: appState.transcriptions) { _ in true }
         })
+        let clock = ContinuousClock()
+        var preparing: [Duration] = []
+        var firstSearch: [Duration] = []
+        for _ in 0 ..< 3 {
+            let index = SearchIndex()
+            await preparing.append(clock.measure { await index.prepare(appState.transcriptions) })
+            firstSearch.append(clock.measure { _ = index.results(of: miss, in: appState.transcriptions) { _ in true } })
+        }
+        rows.append(Benchmark.row("preparing the index at launch (off the main thread)", preparing))
+        rows.append(Benchmark.row("first search after launch, index prepared", firstSearch))
         appState.searchText = "venerdi"
         let visible = Array(appState.filteredTranscriptions.prefix(20))
         let search = try #require(appState.search)

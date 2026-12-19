@@ -41,6 +41,23 @@ The first search after launch folds every note: 39 ms at 5,000 notes, 156 ms at 
 
 **One editor per note.** The note editor was one text view whose text changed with the selection, so its undo stack still held the previous note's typing: ⌘Z right after switching replayed those character ranges on the new note, cutting text out of it, or throwing a range error when the new note was shorter. The editor now has the note's id as its identity, so each note gets a fresh text view. Typing is unaffected (2.4 ms a keystroke before, 2.8 ms after at 5,000 notes, within run-to-run noise), since the identity only changes when the note does.
 
+## Typing a search at 20,000 notes
+
+**The first key no longer folds the library.** The first search after launch used to fold every note (lower case, accents removed) on the main thread, inside the first key: 50 ms at 5,000 notes and 176 ms at 20,000. Launch now folds them on a background task while the window draws, and hands the result back to the main actor in one step, so the first key finds the index ready. The folded notes are plain values, so the handover is a value sent from one task to the other with nothing shared while it is built; it compiles clean in Swift 6 language mode. If the user types before the background work ends, which at 20,000 notes means within about 160 ms of launch, the search folds what it needs itself, as before, and the merge keeps those fresher entries. A note edited after launch took its copy no longer matches its entry (update time, lengths, tags), so it is folded again when searched: the index is never stale. Tests cover both cases.
+
+**No pause before filtering.** Filtering 100 ms after the last key was measured against the per-key cost and left out. A key costs 20 to 60 ms at 5,000 notes and 35 to 85 ms at 20,000, the list included, which is less than the gap between keys of a person typing (150 to 250 ms), so the keys never queue up and there is nothing for a pause to save; it would only make the result of the last key arrive 100 ms later. A pause would pay off only for someone typing faster than twelve keys a second on a 20,000-note library. It would also need the search field to keep its own text apart from the app state, because every change of the app state redraws the list anyway.
+
+**The no-match search did not get slower.** The earlier record noted that typing "ciao" went from 29 to 45 ms a key at 5,000 notes after the list started rebuilding when it may gain rows. Timing each key on its own, on the code before that change and on today's, shows no key got slower: "c" 77 then 53 to 60 ms, "ci" 81 then 45 to 51, "cia" 28 then 31 to 38, "ciao" 18 then 19 to 21. The older median was low because some runs of the sequence happened to be fast. Each key's cost is SwiftUI's list working on the rows that are left (almost all of them after "c", none after "ciao"); the search itself is 3 ms of the 60 ms of "c". The fix is the AppKit table described in the performance record, not the search.
+
+| Workload, median ms | 5,000 notes before | after | 20,000 notes before | after |
+|---|---:|---:|---:|---:|
+| First key after launch ("N"), list redrawn | 83 | 42 | 241 | 73 |
+| First search after launch, search only | 50 | 3.4 | 176 | 16 |
+| Folding every note (main thread before, background after) | 50 | 36 | 176 | 158 |
+| Type "ciao", key 1 / 4, list redrawn | 53 / 19 | 60 / 21 | 71 / 36 | 65 / 34 |
+
+Measured with `make bench BENCH=SearchBenchmarks` (which also runs `NoteSearchBenchmarks`), before and after back to back on the same MacBook Pro M4 Pro with other work running, so differences under about 15% are noise. The per-key rows and the first key after launch are new in the suites, added before the change so both sides run them.
+
 ## Not verified by hand
 
 The changes were checked by unit tests and by rendering the window off screen. Not tried in the running app: the tag context menu and the inline tag rename, the beep of a disabled ⌘N, and undo in the editor. Off screen, an undo restores the text view but SwiftUI's binding does not hear of it, so the draft keeps the typed text; this could be an artifact of a window that never becomes key, but if the running app does the same, the undone text would come back after the autosave. Type in a note, press ⌘Z, switch to another note and back, and check the text.
