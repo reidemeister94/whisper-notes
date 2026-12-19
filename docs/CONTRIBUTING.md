@@ -134,7 +134,7 @@ CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull reque
 | App bundle metadata | `Packaging/Info.plist` |
 | The reason behind a decision | A chronicle in `docs/chronicles`, listed in [ATLAS.md](ATLAS.md) |
 
-Two limits shape these rules. SwiftLint fails a file over 500 lines, and `AppState.swift` and `Database.swift` are already close to it. And there is one source of truth for the UI: do not add a parallel view model that copies notes out of `AppState`. Store a selected note's id, never a copy of the note, because a copy goes stale after the next reload.
+Two limits shape these rules. SwiftLint fails a file over 500 lines. On 2026-12-19 `Database.swift` has 498 lines and `AppState.swift` 387, after search, tags and folders moved to their own extensions. And there is one source of truth for the UI: do not add a parallel view model that copies notes out of `AppState`. Store a selected note's id, never a copy of the note, because a copy goes stale after the next reload.
 
 ## How to add a database migration
 

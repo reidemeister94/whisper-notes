@@ -8,11 +8,13 @@ System(app, "WhisperNotes", "Mac app: records, transcribes on the Mac, and keeps
 System_Ext(notes, "Notes folder", "Whisper Notes in Documents by default: one folder per note, with Markdown and an .m4a copy of the audio")
 System_Ext(hf, "Hugging Face Hub", "Hosts the Cohere Transcribe 2 weights")
 System_Ext(pypi, "Python Package Index", "Hosts MLX-Audio and its dependencies")
+System_Ext(front, "The app you were using", "Slack, Mail, an editor: in front when a quick capture stopped")
 
 Rel(user, app, "Records, also by global shortcut; edits and searches")
 Rel_L(mic, app, "Audio")
 Rel(app, notes, "Writes each note after each save")
 Rel(user, notes, "Opens in Finder, Obsidian or any editor")
+Rel_R(app, front, "Pastes a quick capture with one Command-V, if you turn it on")
 Rel_L(hf, app, "Model, about 4.3 GB, once", $tags="setup")
 Rel_L(pypi, app, "Packages, through uv", $tags="setup")
 Lay_D(hf, pypi)

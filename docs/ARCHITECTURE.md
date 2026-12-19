@@ -15,7 +15,7 @@ The diagrams are PlantUML sources in [`diagrams/`](diagrams/), drawn with the C4
 
 ## System context
 
-At the widest level the app talks to you, the microphone and the notes folder. It reaches the internet only while it installs the speech model, to fetch the Python packages and the model weights.
+At the widest level the app talks to you, the microphone and the notes folder. If you turn on the paste setting, it also types one ⌘V into the app you were using when a quick capture stopped. It reaches the internet only while it installs the speech model, to fetch the Python packages and the model weights.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/context-dark.svg">
@@ -57,7 +57,7 @@ The app knows whether the worker can run from three files alone, so the check co
 
 ## Components of the app
 
-The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+FolderNaming`, `+NotesFolder`, `+QuickCapture`, `+Selection` and `+Vocabulary`.
+The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+FolderNaming` (the folder operations), `+NotesFolder`, `+QuickCapture`, `+Search`, `+Selection`, `+Tags` and `+Vocabulary`.
 
 The library's sources are grouped by area, and the tests in `Tests/WhisperNotesTests` mirror the same folders:
 
@@ -83,9 +83,13 @@ The first component view shows how sound becomes a note's text.
 
 `QuickCapture` runs every take, from the first press to the saved note, on the app's one `AudioRecorder`. So two recordings can never run at once. The recording sheet, the global shortcut and the menu bar item all start and stop a take the same way. The sheet only adds the options of the take: while it is on screen it lends its title, folder and language, and it shows the shared state. The recorder alone knows whether the first-use microphone prompt is open. It ignores every start until you answer, so a second press can never turn the microphone on behind your back. The shortcut uses a Carbon hot key, which sees only its own key combination, so macOS asks for neither Accessibility nor Input Monitoring access.
 
+The app asks for two permissions, each only when a feature needs it. Microphone access is asked the first time you record. Accessibility access is asked only when you turn on "Paste the text into the app you were using", because posting a key to another app needs it. The global shortcut needs neither.
+
 `AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second, or 115 MB per hour. It computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
 
 `AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file.
+
+`AutoPaste` is the optional last step of a quick capture, described with the recording flow below. Its rules live in `PasteDecision`, a small type with no system calls, so each rule is tested without the permission.
 
 `TranscriptionEngine` owns the worker. It sends one request at a time and queues the rest. It does not know how a process starts: it is handed a function that starts one. In the app that function comes from `CohereBackend` and starts a real process through `LineProcess`. In the tests it starts an in-memory worker that answers like the real one, so `make test` needs no model.
 
@@ -104,6 +108,20 @@ The audio copy in a note's folder is written later, in the background. `AudioCom
 
 `NoteDraft` holds the title and text of the selected note while you type. It is a separate object so that a keystroke redraws only the editor, not every view that watches `AppState`. With 5,000 notes a keystroke costs about 2 ms to render this way, against 17.9 ms when every view redrew (`make bench`, editor typing suite, M4 Pro, 2026-12-18).
 
+The note editor is a fresh text view for each note. A single view reused across notes kept the previous note's undo history, so ⌘Z right after switching cut text out of the new note.
+
+Search works on words. Every word you type must appear somewhere in the note's title, its tag names or its text, in any order, so "budget riunione" finds "la riunione sul budget". Case and accents are ignored both ways: "perche" finds "perché". Results come in three groups: notes whose titles hold every word, then notes whose titles and tags together hold them, then the rest, each group newest first. While searching, a row's second line is the passage around the first match, with the searched words in bold, because a 25-minute meeting rarely has the word in its opening line.
+
+`SearchIndex` keeps each note folded once, lower case with no accents, as bytes. A keystroke is then a plain byte search over the library, and a note is folded again only when it changes. `NoteSearch` ranks the matches and builds the passages, only for the rows on screen. Measured with `make bench` (`NoteSearchBenchmarks`, medians, M4 Pro, 2026-12-19):
+
+| Search | 5,000 notes | 20,000 notes |
+|---|---|---|
+| Before, Foundation string search on every note | 15 to 44 ms | 63 to 178 ms |
+| Now, a keystroke | 2 to 4 ms | 10 to 17 ms |
+| Now, the first search after launch, which folds every note once | 39 ms | 156 ms |
+
+A SQLite full-text index was rejected: it matches the start of words, so "unione" would stop finding "riunione", and it is one more table to keep in step with every write.
+
 `WAVRecovery` exists because the system's audio file writer fills in the WAV sizes only when the file is closed. A crash or a force-quit during a recording leaves every sample on disk behind a header that says "no audio". At launch the app looks for WAV files that no note references, repairs their headers and turns each one into a note titled "Recovered recording …", which is then transcribed.
 
 ## Core flows
@@ -117,7 +135,11 @@ A take starts from the recording sheet, from the global shortcut or from the men
   <img src="diagrams/flow-recording-light.svg" alt="Sequence from recording to text: a press starts the take and loads the model; Stop saves the note with empty text and its folder at once; the worker returns the text, which gets the vocabulary and updates the note; a quick capture also copies the text to the clipboard">
 </picture>
 
-Takes differ only in the options they are saved with. That depends on one thing: whether a sheet is on screen when the take is saved, not on who started or stopped it. With a sheet, the take gets the title, folder and language chosen there. They are read at save time, so edits made while recording count, and a new folder name typed but not confirmed is created then. With no sheet, the take is a quick capture: a title such as "Recording 2026-12-18 15:30", no folder and the default language. Saving it does not move the editor: the note you had open stays selected, because the shortcut is often pressed while you type in another note. Its text goes to the clipboard when it arrives, but only if nothing else was copied since Stop. A 25-minute meeting takes many seconds to transcribe, and the text must not replace what you copied meanwhile. It stays in the note and in the menu bar's Copy Text. So a take started by the shortcut and stopped in the sheet gets the sheet's choices, and so does a take started in the sheet and stopped by the shortcut. A recording the recorder had to stop on its own, for example because the input device went away, is saved the same way, once. Presses never go through the sheet, so they work with the main window closed.
+Takes differ only in the options they are saved with. That depends on one thing: whether a sheet is on screen when the take is saved, not on who started or stopped it. With a sheet, the take gets the title, folder and language chosen there. They are read at save time, so edits made while recording count, and a new folder name typed but not confirmed is created then. With no sheet, the take is a quick capture: a title such as "Recording 2026-12-18 15:30", no folder and the default language. Saving it does not move the list or the editor: the folder, the search and the note you had open stay as they were, because the shortcut is often pressed while you type in another note. Its text goes to the clipboard when it arrives, but only if nothing else was copied since Stop. A 25-minute meeting takes many seconds to transcribe, and the text must not replace what you copied meanwhile. It stays in the note and in the menu bar's Copy Text. So a take started by the shortcut and stopped in the sheet gets the sheet's choices, and so does a take started in the sheet and stopped by the shortcut. A recording the recorder had to stop on its own, for example because the input device went away, is saved the same way, once. Presses never go through the sheet, so they work with the main window closed.
+
+A new note from the sheet or an import is always visible and selected. The list moves to the note's folder when it has one, to All Notes when the sidebar would hide it, and clears the search when the search would hide it. A quick capture is the exception: it puts back the sidebar, the search and the selection you had. ⌘N is disabled while another sheet or alert is on the main window, such as the Transcribe sheet or a delete confirmation, because a window shows one sheet at a time and the take would run unseen. The global shortcut still records, as a quick capture.
+
+With the paste setting on, the copy of a quick capture is followed by one synthetic ⌘V. When you stop, the app notes which app is in front, say Slack. When the text arrives and has been copied, it presses ⌘V only if Slack is still in front, Slack is not WhisperNotes itself, and no password field or secure keyboard entry is active. Otherwise the text stays on the clipboard, and the menu bar icon turns to a warning that says why, for example "Copied, not pasted: another app came to the front after Stop." The clipboard is not restored afterwards: the other app reads the ⌘V when it gets to it, at a moment the app cannot see, and restoring after a guessed delay is how dictation tools end up pasting the old clipboard. Stop never waits for the paste, which happens only when the text arrives. The app is signed ad hoc, so macOS sees each rebuild as a new app and drops the permission; Settings says so when it happens.
 
 Per-note transcription state lives in memory only: importing, transcribing, or failed with a message. A note with audio, empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so the result cannot overwrite what you type. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open a sheet that lets you pick a language and asks before it replaces existing text.
 
@@ -182,7 +204,9 @@ SQLite is the only source of truth. The database uses WAL journaling and enforce
   <img src="diagrams/data-model-light.svg" alt="Data model: folders hold transcriptions, which link to tags through transcription_tags; vocabulary stands alone">
 </picture>
 
-Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. With 5,000 notes, `make bench` measures 11 ms to load all notes, 13 ms to update one note and reload, and 15 ms to search (M4 Pro, 2026-12-18).
+Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. With 5,000 notes, `make bench` measures 11 ms to load all notes and 13 ms to update one note and reload (M4 Pro, 2026-12-18). Search does not query the database; it is measured in the search section above.
+
+Two naming rules are kept by the app rather than the schema. Tag names are unique ignoring case, as in Obsidian: creating "AWS" when "aws" exists returns the existing tag, and a rename to a taken name is refused. A tag's name is in the front matter of each of its notes, so renaming or deleting a tag rewrites those notes' Markdown, and deleting asks first with the number of notes that carry it. Folder names must not share a directory on disk. The notes folder drops the characters `/ \ : * ? " < > |` from names, and the Mac's default volume ignores case, so "Work", "work" and "Wo/rk" would be one directory and mix their notes. Such a rename is refused with the reason. Accents still count, so "Citta" and "Città" are two folders. New Folder numbers itself like Finder: "New Folder 2" when "New Folder" exists. Duplicates in a database from before this rule are left as they are, because every note has its own directory with its id in the name, so nothing is overwritten.
 
 The `vocabulary` table stands alone. Each row says: when a transcript contains `heard`, write `written`. Matching works on whole words, ignores case and accents, and prefers the longest phrase. So with the pair "dublato" to "deployed", "dublato" becomes "deployed" but "dublatore" stays.
 
