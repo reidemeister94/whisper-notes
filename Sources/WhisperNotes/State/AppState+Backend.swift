@@ -67,9 +67,13 @@ extension AppState {
         }
     }
 
+    /// A successful install also transcribes the notes that waited for it.
     private func finishSetup(exitCode: Int32) {
         setupRun?.exitCode = exitCode
         setupProcess = nil
         refreshBackendStatus()
+        if exitCode == 0 {
+            resumeTranscriptions()
+        }
     }
 }

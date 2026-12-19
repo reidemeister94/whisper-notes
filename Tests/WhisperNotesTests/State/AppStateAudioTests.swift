@@ -130,7 +130,8 @@ final class AppStateAudioTests {
         appState.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 1, audioFilename: "kept.wav")
 
         appState.recoverInterruptedRecordings()
-        await eventually { appState.transcriptionStates.isEmpty }
+        appState.resumeTranscriptions()
+        await eventually { appState.transcriptionStates.isEmpty && workers.requests.count == 1 }
 
         let recovered = try #require(appState.transcriptions.first { $0.audioFilename == "crashed.wav" })
         #expect(recovered.duration == 3)

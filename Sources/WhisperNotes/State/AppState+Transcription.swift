@@ -107,6 +107,17 @@ extension AppState {
         }
     }
 
+    /// Finishes what a quit, a crash or a missing speech model left: every note with audio and no text is queued,
+    /// newest first, in its own language. It runs at launch and after an install, never after a failure, so a note
+    /// that keeps failing (no speech in it) is tried once per launch or install and otherwise keeps its error.
+    func resumeTranscriptions() {
+        refreshBackendStatus()
+        guard backendStatus.isReady else { return }
+        for note in transcriptions where note.content.isEmpty && note.audioFilename != nil {
+            transcribe(noteId: note.id, language: transcriptionLanguage(of: note))
+        }
+    }
+
     /// Transcribes a segment for the recording sheet's preview, like the note's own pass will: same queue,
     /// language and style, vocabulary applied.
     func transcribePreview(of url: URL, language: String?) async throws -> String {

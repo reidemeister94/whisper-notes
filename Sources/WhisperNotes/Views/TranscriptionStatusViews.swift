@@ -73,9 +73,16 @@ struct TranscriptionStatusBanner: View {
                 Image(systemName: "waveform")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Not transcribed yet.")
-                Spacer()
-                transcribeButton("Transcribe…")
+                // The install transcribes every waiting note by itself, so the one step left is in Settings.
+                if state.backendStatus.isReady {
+                    Text("Not transcribed yet.")
+                    Spacer()
+                    transcribeButton("Transcribe…")
+                } else {
+                    Text("Transcribed once the speech model is ready.")
+                    Spacer()
+                    OpenSettingsButton()
+                }
             }
         case nil:
             EmptyView()

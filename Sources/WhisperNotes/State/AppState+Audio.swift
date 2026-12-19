@@ -16,19 +16,19 @@ extension AppState {
     // MARK: - Recovery
 
     /// Runs at launch, before any recording starts: a WAV no note references was left by a crash or a force-quit.
-    /// Each one with audio becomes a note and is transcribed. Nothing is deleted: a file that cannot be read stays.
+    /// Each one with audio becomes a note, which `resumeTranscriptions` then transcribes. Nothing is deleted: a file
+    /// that cannot be read stays.
     func recoverInterruptedRecordings() {
         removeInterruptedImports()
         for name in db.orphanedAudioFiles() {
             let url = db.audioDirectory.appendingPathComponent(name)
             guard let duration = try? WAVRecovery.repair(url) else { continue }
             let recorded = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
-            guard let id = createTranscription(
+            createTranscription(
                 title: "Recovered recording \(recorded.formatted(date: .abbreviated, time: .shortened))",
                 content: "", folderId: nil, duration: duration, audioFilename: name, language: language,
                 hasAutomaticTitle: true
-            ) else { continue }
-            transcribe(noteId: id, language: language)
+            )
         }
     }
 

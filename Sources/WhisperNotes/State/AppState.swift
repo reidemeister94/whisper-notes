@@ -128,6 +128,7 @@ public final class AppState: ObservableObject {
         observeEngine()
         stopBackgroundWorkOnTermination()
         recoverInterruptedRecordings()
+        resumeTranscriptions()
     }
 
     init(
