@@ -83,7 +83,7 @@ private struct DragPreview: View {
 
 struct TranscriptionRow: View {
     let transcription: Transcription
-    /// While a search is active, the matched words are bold and the second line shows the text around the first match.
+    /// While a search is active, the second line shows the text around the first match, with the matched words in bold.
     var search: NoteSearch?
     @EnvironmentObject var state: AppState
 
@@ -102,7 +102,8 @@ struct TranscriptionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(title)
+                // The title is bold already, so a match in it is shown by its rank at the top of the list.
+                Text(transcription.title.isEmpty ? "Untitled" : transcription.title)
                     .font(.headline)
                     .foregroundStyle(transcription.title.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
@@ -130,11 +131,6 @@ struct TranscriptionRow: View {
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private var title: AttributedString {
-        if transcription.title.isEmpty { return AttributedString("Untitled") }
-        return search?.highlighted(transcription.title) ?? AttributedString(transcription.title)
     }
 
     /// The opening line of the text, or while searching the passage around the first match in it.

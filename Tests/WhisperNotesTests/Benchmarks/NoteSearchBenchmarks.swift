@@ -28,10 +28,9 @@ final class NoteSearchBenchmarks {
         appState.searchText = "venerdi"
         let visible = Array(appState.filteredTranscriptions.prefix(20))
         let search = try #require(appState.search)
-        rows.append(Benchmark.measure("passages and bold words of 20 visible rows") {
+        rows.append(Benchmark.measure("passages of 20 visible rows") {
             for note in visible {
                 _ = search.passage(in: note.content)
-                _ = search.highlighted(note.title)
             }
         })
         Benchmark.report("Search (\(notes.formatted()) notes)", rows)
