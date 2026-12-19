@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The menu bar commands of the main window. Every toolbar and list action is also here.
@@ -37,7 +38,7 @@ public struct AppCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Button(deleteLabel) {
-                state.deleteSelectedItem()
+                DeleteCommand.perform(on: state)
             }
             .keyboardShortcut(.delete, modifiers: .command)
             .disabled(state.selectedNoteIds.isEmpty && !isFolderSelected)
@@ -72,5 +73,23 @@ public struct AppCommands: Commands {
             return state.folders.contains { $0.id == id }
         }
         return false
+    }
+}
+
+/// ⌘⌫ is also the text system's "delete to the beginning of the line", and a menu shortcut runs before the focused
+/// field sees the key. Pressed while typing it edits the text; chosen in the menu it deletes the selected notes.
+@MainActor
+enum DeleteCommand {
+    static func perform(
+        on state: AppState,
+        event: NSEvent? = NSApp.currentEvent,
+        responder: NSResponder? = NSApp.keyWindow?.firstResponder
+    ) {
+        // The field editor of a text field and the note editor are both text views.
+        if event?.type == .keyDown, let text = responder as? NSTextView, text.isEditable {
+            text.deleteToBeginningOfLine(nil)
+        } else {
+            state.deleteSelectedItem()
+        }
     }
 }
