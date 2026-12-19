@@ -72,13 +72,15 @@ The library's sources are grouped by area, and the tests in `Tests/WhisperNotesT
 
 The tests add two folders of their own: `Support` for the fakes and fixtures, and `Benchmarks` for the `make bench` suites.
 
-### From audio to text
+The app's components fill four views, each grouped around one job: recording a take, turning audio into text, storing and exporting notes, and editing, searching and playing them.
 
-The first component view shows how sound becomes a note's text.
+### Capture
+
+The capture view shows how a take is recorded, from the first press to the saved note.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-transcription-dark.svg">
-  <img src="diagrams/components-transcription-light.svg" alt="Components from audio to text: views drive AppState and QuickCapture; QuickCapture runs the one AudioRecorder, whose RecordingWriter writes the WAV and cuts speech segments for LivePreview; AppState imports files, applies the vocabulary and sends audio to the TranscriptionEngine, which reaches the worker through CohereBackend and LineProcess">
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-capture-dark.svg">
+  <img src="diagrams/components-capture-light.svg" alt="Capture components: views start and stop QuickCapture; QuickCapture runs the one AudioRecorder, whose RecordingWriter writes the WAV to the audio folder and hands speech segments back; QuickCapture feeds the segments to LivePreview, saves the take through AppState, and asks AutoPaste to send one Command-V to the app you were using">
 </picture>
 
 `QuickCapture` runs every take, from the first press to the saved note, on the app's one `AudioRecorder`. So two recordings can never run at once. The recording sheet, the global shortcut and the menu bar item all start and stop a take the same way. The sheet only adds the options of the take: while it is on screen it lends its title, folder and language, and it shows the shared state. The recorder alone knows whether the first-use microphone prompt is open. It ignores every start until you answer, so a second press can never turn the microphone on behind your back. The shortcut uses a Carbon hot key, which sees only its own key combination, so macOS asks for neither Accessibility nor Input Monitoring access.
@@ -87,24 +89,44 @@ The app asks for two permissions, each only when a feature needs it. Microphone 
 
 `AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second, or 115 MB per hour. It computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
 
-`AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file.
-
 `AutoPaste` is the optional last step of a quick capture, described with the recording flow below. Its rules live in `PasteDecision`, a small type with no system calls, so each rule is tested without the permission.
+
+### Transcription
+
+The transcription view shows how audio becomes a note's text.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-transcription-dark.svg">
+  <img src="diagrams/components-transcription-light.svg" alt="Transcription components: a saved take or a preview segment reaches AppState, which imports files through AudioImporter, applies the Vocabulary and sends audio to the TranscriptionEngine; the engine reaches the Python worker through CohereBackend and LineProcess, which also run the setup script while the speech model is installed">
+</picture>
+
+`AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file.
 
 `TranscriptionEngine` owns the worker. It sends one request at a time and queues the rest. It does not know how a process starts: it is handed a function that starts one. In the app that function comes from `CohereBackend` and starts a real process through `LineProcess`. In the tests it starts an in-memory worker that answers like the real one, so `make test` needs no model.
 
-### Notes, editing and playback
+### Storage and export
 
-The second component view shows how notes are stored, edited and played.
+The storage view shows the order of every write, and the background work that keeps the notes folder complete.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-notes-dark.svg">
-  <img src="diagrams/components-notes-light.svg" alt="Components for notes: views read AppState, bind the editor to NoteDraft and play audio through AudioPlayback; AppState writes the Database first, then NotesFolder exports, and AudioCompressor encodes the audio copies; WAVRecovery repairs interrupted recordings at launch">
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-storage-dark.svg">
+  <img src="diagrams/components-storage-light.svg" alt="Storage components: AppState writes the Database first, then NotesFolder exports the note's files, then AudioCompressor encodes the missing audio copies and hands each finished .m4a to NotesFolder; at launch WAVRecovery repairs the WAV files no note references">
 </picture>
 
 Every write goes to SQLite first. Only when it succeeds does `NotesFolder` write the note's folder. A database write that fails shows an alert, "Could not save the change: …", and nothing is exported.
 
 The audio copy in a note's folder is written later, in the background. `AudioCompressor` encodes the WAV into AAC on one serial queue, one note at a time. It never runs on the main thread or on the Swift concurrency pool, because encoding blocks its thread. On an M4 Pro, an hour of real speech took 1.7 s and became a 14.2 MB `.m4a` (2026-12-18). Each note is encoded once: its audio never changes after it is attached, so a copy that exists is up to date. The encoder writes into a temporary folder on the same volume. The finished file is then renamed into the note's folder, whose path is read again at that moment in case the note was renamed, moved or deleted meanwhile.
+
+`WAVRecovery` exists because the system's audio file writer fills in the WAV sizes only when the file is closed. A crash or a force-quit during a recording leaves every sample on disk behind a header that says "no audio". At launch the app looks for WAV files that no note references, repairs their headers and turns each one into a note titled "Recovered recording …", which is then transcribed.
+
+### Editing, search and playback
+
+The editing view shows what happens while you read, type, search and listen.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-editing-dark.svg">
+  <img src="diagrams/components-editing-light.svg" alt="Editing components: views read AppState, bind the editor to NoteDraft and play audio through AudioPlayback; each edit in NoteDraft restarts the autosave in AppState, which saves through the Database and NotesFolder and runs the typed search through NoteSearch and SearchIndex">
+</picture>
 
 `NoteDraft` holds the title and text of the selected note while you type. It is a separate object so that a keystroke redraws only the editor, not every view that watches `AppState`. With 5,000 notes a keystroke costs about 2 ms to render this way, against 17.9 ms when every view redrew (`make bench`, editor typing suite, M4 Pro, 2026-12-18).
 
@@ -118,11 +140,8 @@ Search works on words. Every word you type must appear somewhere in the note's t
 |---|---|---|
 | Before, Foundation string search on every note | 15 to 44 ms | 63 to 178 ms |
 | Now, a keystroke | 2 to 4 ms | 10 to 17 ms |
-| Now, the first search after launch, which folds every note once | 39 ms | 156 ms |
 
 A SQLite full-text index was rejected: it matches the start of words, so "unione" would stop finding "riunione", and it is one more table to keep in step with every write.
-
-`WAVRecovery` exists because the system's audio file writer fills in the WAV sizes only when the file is closed. A crash or a force-quit during a recording leaves every sample on disk behind a header that says "no audio". At launch the app looks for WAV files that no note references, repairs their headers and turns each one into a note titled "Recovered recording …", which is then transcribed.
 
 ## Core flows
 
