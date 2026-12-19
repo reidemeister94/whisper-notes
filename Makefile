@@ -59,9 +59,10 @@ build-release:
 test:
 	$(DEV_ENV) swift test
 
-# Release build for realistic timings; -enable-testing keeps @testable import working.
+# Release build for realistic timings; -enable-testing keeps @testable import working. One suite at a time, so no
+# suite times its work while another loads the machine.
 bench:
-	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --filter Benchmarks
+	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --no-parallel --filter Benchmarks
 
 # Renders the real views on demo data into docs/images; `make test` skips the suite.
 screenshots:

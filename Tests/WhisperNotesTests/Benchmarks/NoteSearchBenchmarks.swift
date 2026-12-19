@@ -9,7 +9,7 @@ final class NoteSearchBenchmarks {
     @Test(arguments: [5000, 20000]) func search(notes: Int) throws {
         let temp = try TemporaryDirectory()
         let db = Database(path: temp.path("bench.db"))
-        try PersistenceBenchmarks.fill(db, notes: notes)
+        try SyntheticLibrary.fill(db, notes: notes)
         let appState = AppState(db: db, notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("notes")))
         let queries = [
             ("a common word", "preventivo"),

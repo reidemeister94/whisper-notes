@@ -3,6 +3,9 @@ import Foundation
 /// Encodes one audio copy at a time, off the main thread and off the Swift concurrency pool, because it blocks.
 private let audioCopyQueue = DispatchQueue(label: "WhisperNotes.audio-copy", qos: .utility)
 
+/// Copies queued and not yet encoded or skipped, so tests and benchmarks can wait for them.
+@MainActor private var pendingAudioCopies = 0
+
 /// The notes folder's audio copies, its launch migration and the note folders that Show in Finder opens.
 extension AppState {
     /// At launch: moves an older layout to the current one, then encodes the audio copies still missing, such as
@@ -20,10 +23,19 @@ extension AppState {
             guard let wav = audioURL(for: note) else { continue }
             let destination = folder.audioURL(for: note, folderName: folderName(for: note.folderId))
             let id = note.id
+            pendingAudioCopies += 1
             Task { [weak self] in
+                defer { pendingAudioCopies -= 1 }
                 guard let encoded = await Self.encode(wav, skippingIfExists: destination, in: folder) else { return }
                 self?.placeAudio(encoded, of: id)
             }
+        }
+    }
+
+    /// Returns once every copy queued so far is encoded and placed; for tests and benchmarks.
+    func audioCopiesFinished() async {
+        while pendingAudioCopies > 0 {
+            try? await Task.sleep(for: .milliseconds(5))
         }
     }
 

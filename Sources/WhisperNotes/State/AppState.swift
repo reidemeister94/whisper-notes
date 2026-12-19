@@ -123,11 +123,10 @@ public final class AppState: ObservableObject {
         engine = TranscriptionEngine(launcher: backend.makeLauncher())
 
         reload()
-        prepareNotesFolder()
         observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
-        recoverInterruptedRecordings()
+        finishLaunch()
         resumeTranscriptions()
     }
 
