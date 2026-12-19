@@ -61,7 +61,13 @@ def test_worker_serves_speech_noise_and_errors_then_exits_on_eof(
         timeout=600,
         check=True,
     )
-    load, speech, missing, verbatim, *no_speech = map(json.loads, result.stdout.splitlines())
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    # The 52 s speech and the 60 s noise are two pieces each: a progress event precedes each answer.
+    assert [line for line in lines if "event" in line] == [
+        {"id": 2, "event": "progress", "done": 2, "total": 2},
+        {"id": 5, "event": "progress", "done": 2, "total": 2},
+    ]
+    load, speech, missing, verbatim, *no_speech = [line for line in lines if "ok" in line]
     assert load["ok"] is True
     long_wer = bench.word_error_rate(bench.LONG_TEXT, speech["text"])
     assert long_wer is not None and long_wer <= 0.1, speech["text"]
@@ -117,4 +123,4 @@ def test_batched_decoding_gives_upstream_text(fixtures: dict[str, Path], tmp_pat
     total = long["progress"][-1][1]
     assert total > 2
     assert long["progress"] == [[min(done, total), total] for done in range(2, total + 2, 2)]
-    assert short["progress"] == [] and noise["batched"] == ""
+    assert short["progress"] == [] and noise["batched"].strip() == ""
