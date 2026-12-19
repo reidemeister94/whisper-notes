@@ -97,10 +97,10 @@ extension AppState {
         let verbatim = transcriptStyle == .verbatim
         Task {
             do {
-                let text = try await engine.transcribe(audioURL: audio, language: language, verbatim: verbatim) {
+                let transcript = try await engine.transcript(audioURL: audio, language: language, verbatim: verbatim) {
                     self.showProgress(done: $0, of: $1, for: noteId)
                 }
-                applyTranscript(text, to: noteId)
+                applyTranscript(transcript, to: noteId)
             } catch {
                 transcriptionStates[noteId] = noteExists(noteId) ? .failed(error.localizedDescription) : nil
             }
@@ -148,7 +148,10 @@ extension AppState {
         transcriptionStates[noteId] = .transcribing(progress: Double(done) / Double(total))
     }
 
-    private func applyTranscript(_ text: String, to noteId: UUID) {
+    /// The timings are stored as the model wrote the words; the editor maps them onto the text after the
+    /// vocabulary and every later edit.
+    private func applyTranscript(_ transcript: Transcript, to noteId: UUID) {
+        let text = transcript.text
         guard noteExists(noteId) else {
             transcriptionStates[noteId] = nil
             return
@@ -170,7 +173,7 @@ extension AppState {
         if note.hasAutomaticTitle, let title = NoteTitle.fromText(note.content) {
             note.title = title
         }
-        updateTranscription(note)
+        updateTranscription(note, words: transcript.words)
         transcriptionStates[noteId] = nil
     }
 

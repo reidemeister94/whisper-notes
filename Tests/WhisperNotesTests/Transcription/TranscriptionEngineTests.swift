@@ -34,6 +34,28 @@ struct TranscriptionEngineTests {
         #expect(request.verbatim == true)
     }
 
+    @Test func aFullPassAsksForTimestampsAndReturnsTheTimedWords() async throws {
+        let engine = makeEngine()
+
+        let transcript = try await engine.transcript(audioURL: audio, language: "it", verbatim: false)
+        let text = try await engine.transcribe(audioURL: audio, language: "it", verbatim: false)
+
+        #expect(transcript.text == "text of /tmp/memo.wav")
+        #expect(transcript.words == [
+            TimedWord(text: "text", start: 0, end: 0.5), TimedWord(text: "of", start: 1, end: 1.5),
+            TimedWord(text: "/tmp/memo.wav", start: 2, end: 2.5),
+        ])
+        #expect(text == "text of /tmp/memo.wav")
+        // The live preview's plain request leaves the field out, so the worker skips the aligner.
+        #expect(workers.requests.map(\.timestamps) == [true, nil])
+    }
+
+    @Test func anAnswerWithoutWordsGivesNoTimings() async throws {
+        workers.respond = { worker, request in worker.emit(#"{"id": \#(request.id), "ok": true, "text": "ciao"}"#) }
+        let transcript = try await makeEngine().transcript(audioURL: audio, language: "it", verbatim: false)
+        #expect(transcript == Transcript(text: "ciao", words: []))
+    }
+
     @Test func theWorkerStartsLazilyAndPrepareLoadsTheModelOnce() async throws {
         let engine = makeEngine()
         #expect(workers.launched.isEmpty)
