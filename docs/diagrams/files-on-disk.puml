@@ -38,9 +38,9 @@ folder "<U+007E>/Documents/Whisper Notes\n<size:11>the notes folder, changed in 
         file "Grocery list.md" as typed
     }
     folder "Work" {
-        folder "Recording 2026-12-18 1530 3F2A9C1E" {
-            file "Recording 2026-12-18 1530.md" as md
-            file "Recording 2026-12-18 1530.m4a" as m4a
+        folder "Comprare il latte 3F2A9C1E\n<size:11>a recording titled from its first words</size>" {
+            file "Comprare il latte.md" as md
+            file "Comprare il latte.m4a" as m4a
         }
     }
 }

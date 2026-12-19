@@ -57,7 +57,8 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 ## Features
 
 - A live draft while you speak, one phrase at a time.
-- Transcription in the background, with Retry when it fails.
+- Transcription in the background, with Retry when it fails. A note left waiting by a quit, or by a speech model not yet installed, is transcribed at the next launch or right after the install.
+- Titles from the first words: a recording you leave untitled is named after its first sentence once its text arrives. A title you type is never replaced.
 - Quick capture from the menu bar or with Control+Shift+Space. The note you were editing stays open, and the text goes to the clipboard unless you copied something else since Stop.
 - Optional paste into the app you were using: when the text arrives, WhisperNotes presses ⌘V in the app that was in front at Stop, if it still is. It is off by default and needs the Accessibility permission, which macOS asks for only when you turn it on.
 - Import of audio and video files, such as Voice Memos recordings, by drag and drop or ⇧⌘I.
@@ -67,7 +68,8 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 - Folders, colored tags and favorites. Rename, recolor or delete a tag from its context menu; deleting asks first and says how many notes carry it.
 - Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, copy, show in Finder or delete them together. ⌘C or Copy Text in the context menu copies their text, newest first.
 - Search by words in any order, in the title, the tags or the text, ignoring case and accents: "perche budget" finds "il budget, perché…". Title matches come first, and each row shows the passage around the match with the words in bold.
-- A recording cut short by a crash comes back as a note at the next launch.
+- Nothing is lost at quit: a recording still running is saved as a note with its title, folder and language. A recording cut short by a crash comes back as a note at the next launch.
+- Each note keeps its language, so Retry and Transcribe Again start in the language it was recorded in.
 
 <details>
 <summary>Keyboard shortcuts</summary>

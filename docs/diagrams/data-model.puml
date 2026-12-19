@@ -20,6 +20,9 @@ entity "transcriptions" as notes {
   is_favorite : INTEGER, 0 or 1
   duration : REAL, seconds of audio
   audio_filename : TEXT, <UUID>.wav in the Audio folder
+  language : TEXT, such as it, NULL for older notes
+  automatic_title : INTEGER, 1 while the title follows the text
+  transcribed_at : TEXT, the worker's last final answer
   created_at : TEXT
   updated_at : TEXT
 }
