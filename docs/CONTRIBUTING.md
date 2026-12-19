@@ -32,7 +32,7 @@ To run a single test suite, for example:
 Tools/dev-env swift test --filter DatabaseTests
 ```
 
-To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your real data folders, described in the [README](../README.md#where-your-data-lives). To try it at scale without them, run `make library` (see [Profiling](#profiling)).
+To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your real data folders, listed under "Where your data lives" in the [README](../README.md). To try it at scale without them, run `make library` (see [Profiling](#profiling)).
 
 ## Make targets
 
