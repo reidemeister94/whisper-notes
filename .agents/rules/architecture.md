@@ -139,7 +139,7 @@ Who owns each fact in the code, and the constraints a change must keep. The reas
 - The sheet's Cancel calls `discard()`, which stops and deletes the take without a note. The sheet registers its `TakeOptions` (title, folder, language) only while on screen.
 - `AudioRecorder` alone owns the microphone prompt (`isAwaitingPermission`). It ignores starts while the prompt is open or while recording, and its callback holds it weakly.
 - At launch `WAVRecovery` repairs the header of recordings no note references and creates a note for each, with an automatic title. It never deletes a file.
-- `AudioImporter` converts any readable audio or movie file to the same format on its own thread, never on the Swift concurrency pool, because `copyNextSampleBuffer` blocks.
+- `AudioImporter` converts any readable audio or movie file to the same format on a dispatch queue, never on the Swift concurrency pool, because `copyNextSampleBuffer` blocks.
 - An import writes into the hidden `.import-<note id>.wav`, created with the note and renamed when complete, so recovery never takes a partial import. At launch a leftover one is deleted, together with its note when that note still has no audio and no text.
 
 ## Paste into the front app
