@@ -135,8 +135,10 @@ extension AppState {
         }
     }
 
-    /// The worker would also exit when the app's end closes its stdin; this stops it at once.
+    /// At quit. The take is saved first, synchronously, so it becomes a note with its title, folder and language
+    /// rather than an orphan WAV. The worker would also exit when the app's end closes its stdin; this stops it at once.
     func stopBackgroundWork() {
+        quickCapture.saveRunningTake()
         engine.shutdown()
         setupProcess?.terminate()
     }

@@ -186,6 +186,14 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         preview = nil
     }
 
+    /// At quit: a running take is saved now, as Stop would save it, with the options of the sheet on screen. Its
+    /// text comes at the next launch, which transcribes every note left without one.
+    func saveRunningTake() {
+        if recorder.isRecording {
+            stop()
+        }
+    }
+
     func copyText(of note: Transcription) {
         copy(note.content)
     }

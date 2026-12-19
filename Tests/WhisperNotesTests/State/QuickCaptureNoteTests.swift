@@ -59,4 +59,52 @@ final class QuickCaptureNoteTests {
         #expect(note.title == "Standup")
         #expect(!note.hasAutomaticTitle)
     }
+
+    // MARK: - Quit while recording
+
+    /// It used to come back at the next launch as "Recovered recording …", without its title, folder or language.
+    @Test func aTakeRunningAtQuitIsSavedWithTheSheetsOptions() throws {
+        let folder = appState.createFolder(name: "Work")
+        let options = TakeOptions()
+        options.title = "Standup"
+        options.folderId = folder.id
+        options.language = "en"
+        capture.showSheet(options)
+        capture.toggle()
+
+        capture.saveRunningTake()
+
+        #expect(!capture.recorder.isRecording)
+        let note = try #require(appState.transcriptions.first)
+        #expect(note.title == "Standup")
+        #expect(note.folderId == folder.id)
+        #expect(note.language == "en")
+        #expect(note.audioFilename != nil)
+        #expect(appState.db.orphanedAudioFiles().isEmpty)
+    }
+
+    @Test func theTakeSavedAtQuitIsTranscribedInItsLanguageAtTheNextLaunch() async throws {
+        let options = TakeOptions()
+        options.language = "en"
+        capture.showSheet(options)
+        capture.toggle()
+        capture.saveRunningTake()
+        let id = try #require(appState.transcriptions.first?.id)
+        workers.respond = { worker, request in worker.answer(request, text: "Ship it on Friday.") }
+
+        let nextLaunch = try AppStateTranscriptionTests.makeAppState(in: temp, workers: workers, stamp: .matching)
+        nextLaunch.resumeTranscriptions()
+        await eventually { nextLaunch.transcriptions.first { $0.id == id }?.content.isEmpty == false }
+
+        let note = try #require(nextLaunch.transcriptions.first { $0.id == id })
+        #expect(note.content == "Ship it on Friday.")
+        #expect(note.title == "Ship it on Friday")
+        #expect(workers.requests.last?.language == "en")
+    }
+
+    @Test func quittingWithoutATakeSavesNothing() {
+        capture.saveRunningTake()
+
+        #expect(appState.transcriptions.isEmpty)
+    }
 }
