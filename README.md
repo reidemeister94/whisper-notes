@@ -123,7 +123,7 @@ The database is the source of truth. The app writes the notes folder and never r
 
 ## Development
 
-[CONTRIBUTING.md](docs/CONTRIBUTING.md) covers setup, tests, benchmarks, screenshots, diagrams and commits. [ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app works inside. Please follow the [code of conduct](.github/CODE_OF_CONDUCT.md).
+[CONTRIBUTING.md](docs/CONTRIBUTING.md) covers setup, tests, benchmarks, screenshots, diagrams and commits. [ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the app works inside. [ATLAS.md](docs/ATLAS.md) maps every document, including the records of why each decision was made. Coding agents start from [AGENTS.md](AGENTS.md). Please follow the [code of conduct](.github/CODE_OF_CONDUCT.md).
 
 ## Licence
 
