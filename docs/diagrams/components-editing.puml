@@ -3,12 +3,13 @@
 !include c4.iuml
 
 Container_Boundary(app, "App") {
-    Component(views, "Views", "SwiftUI", "Sidebar, note list, note editor, audio player bar")
+    Component(views, "Views + NoteTextEditor", "SwiftUI, AppKit text view", "Sidebar, note list, the editor, audio player bar")
     Component(state, "AppState", "ObservableObject, main actor", "Notes, selection, settings; +Search, +Selection")
-    Component(draft, "NoteDraft", "ObservableObject", "Title and text being edited")
+    Component(draft, "NoteDraft", "ObservableObject", "Title and text being edited, the stored word timings")
+    Component(sync, "TranscriptSync + TranscriptTimeline", "AppKit, word-level diff", "Plays from a word, highlights the word at the playhead")
     Component(search, "NoteSearch + SearchIndex", "Swift, UTF-8 bytes", "Every word in title, tags or text; ranks; passages")
     Component(player, "AudioPlayback", "AVAudioPlayer", "Play, seek, 1x to 2x speed")
-    Component(storage, "Database + NotesFolder", "see the storage view", "Write the note, then export it")
+    Component(storage, "Database + NotesFolder", "see the storage view", "Write the note, then export it; word_timings")
 }
 ContainerDb(audio, "Audio folder", "WAV, 16 kHz mono")
 
@@ -16,7 +17,10 @@ Rel(views, state, "Reads, calls")
 Rel(views, draft, "Binds the editor to")
 Rel(draft, state, "Each edit restarts the 3 s autosave")
 Rel(state, search, "The typed search, the notes")
-Rel(state, storage, "Saves the draft")
+Rel(state, storage, "Saves the draft, reads the selected note's word timings")
+Rel(views, sync, "Option-click, Play from Here, Command-Return")
+Rel(sync, draft, "Matches the text to the stored words, when needed")
+Rel(sync, player, "Seeks and plays, reads the clock 30 times a second")
 Rel(views, player, "Plays")
 Rel(player, audio, "Reads WAV")
 SHOW_LEGEND()

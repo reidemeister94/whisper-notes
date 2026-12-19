@@ -7,7 +7,7 @@ A Mac app that turns your voice into clean text notes, entirely on your Mac. Eac
   <img src="docs/images/main-window-light.png" alt="WhisperNotes with folders and tags in the sidebar, the note list, and a transcribed meeting note with its audio player">
 </picture>
 
-- A 6-second phrase becomes text in 0.13 s once the model is loaded, and a 24-minute meeting in 16.5 s.<sup>1</sup>
+- A 6-second phrase becomes text in 0.13 s once the model is loaded, and a 24-minute meeting in 17.2 s.<sup>1</sup>
 - The model, Cohere Transcribe 2, has a 2.33% word error rate on Italian, the best of any open model on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard). Only one cloud service, Azure Speech at 2.26%, does better.<sup>2</sup> On Italian mixed with English it scores 3.45%, against 6.80% for Nemotron-30B.<sup>3</sup> It covers [14 languages](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
 - No account, no cloud, no telemetry. The network is used only to install the transcription engine and download the model.
 - Each note is a folder you can browse in Finder: plain Markdown, readable by Obsidian or any editor, and the audio as a small `.m4a`.
@@ -46,7 +46,7 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
      <img src="docs/images/recording-light.png" alt="The recording sheet: elapsed time, level meter, the live draft, and the title, folder and language of the note" width="400">
    </picture>
 
-2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.43 s on an M4 Pro on 2026-12-19. A recording longer than about 5 minutes shows its progress in the note, such as "Transcribing… 36%".
+2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.57 s on an M4 Pro on 2026-12-19. A recording longer than about 5 minutes shows its progress in the note, such as "Transcribing… 36%".
 3. Edit, tag and file the note. The app writes it to the note's folder: a Markdown file with its metadata on top, and the audio. Show in Finder, in the note's ⋯ menu, opens that folder.
 
 <picture>
@@ -63,6 +63,7 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 - Optional paste into the app you were using: when the text arrives, WhisperNotes presses ⌘V in the app that was in front at Stop, if it still is. It is off by default and needs the Accessibility permission, which macOS asks for only when you turn it on.
 - Import of audio and video files, such as Voice Memos recordings, by drag and drop or ⇧⌘I.
 - An audio player in each note, at 1x, 1.5x or 2x speed.
+- A transcript synced to its audio. Option-click a word to play from it, or right-click and choose Play from Here. While the audio is loaded, the word being played has a yellow background. Notes transcribed before this feature get it with Transcribe Again.
 - A personal vocabulary for recurring mis-hearings: if the model writes "AVS" for "AWS", add the pair once.
 - Clean text without fillers, or verbatim text.
 - Folders, colored tags and favorites. Rename, recolor or delete a tag from its context menu; deleting asks first and says how many notes carry it.
@@ -89,6 +90,8 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 | ⌘D | Add the selected notes to Favorites, or remove them |
 | ⌘, | Settings |
 | Space | Play or pause, when the player has focus |
+| ⌘↩ | Play from the word at the cursor (Play from Cursor) |
+| Option-click | Play from the clicked word |
 
 </details>
 
