@@ -64,7 +64,7 @@ The app knows whether the worker can run from three files alone, so the check co
 
 ## Components of the app
 
-The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+FolderNaming` (the folder operations), `+NotesFolder`, `+QuickCapture`, `+Search`, `+Selection`, `+Tags`, `+Vocabulary` and `+WordTimings`.
+The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+FolderNaming` (the folder operations), `+Launch`, `+ListUpdates`, `+NotesFolder`, `+QuickCapture`, `+Search`, `+Selection`, `+Tags`, `+Vocabulary` and `+WordTimings`.
 
 The library's sources are grouped by area, and the tests in `Tests/WhisperNotesTests` mirror the same folders:
 
@@ -94,7 +94,7 @@ The capture view shows how a take is recorded, from the first press to the saved
 
 The app asks for two permissions, each only when a feature needs it. Microphone access is asked the first time you record. Accessibility access is asked only when you turn on "Paste the text into the app you were using", because posting a key to another app needs it. The global shortcut needs neither.
 
-`AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second, or 115 MB per hour. It computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file.
+`AudioRecorder` taps the microphone in its own hardware format, often 48 kHz. `RecordingWriter` converts each buffer to 16 kHz mono and appends it to one 16-bit WAV, about 32 KB per second, or 115 MB per hour. It computes the level meter from the same samples and hands them to `SpeechSegmenter` for the live preview. When the input device changes, for example when AirPods connect, the recorder rebuilds the tap for the new format and keeps writing to the same file. All this work on the tap's thread costs 6.5 ms per minute of audio, about 0.01% of one core (`make bench`, M4 Pro, 2026-12-19), so recording never stutters.
 
 `AutoPaste` is the optional last step of a quick capture, described with the recording flow below. Its rules live in `PasteDecision`, a small type with no system calls, so each rule is tested without the permission.
 
@@ -107,7 +107,7 @@ The transcription view shows how audio becomes a note's text.
   <img src="diagrams/components-transcription-light.svg" alt="Transcription components: a saved take or a preview segment reaches AppState, which imports files through AudioImporter, applies the Vocabulary and sends audio to the TranscriptionEngine; the engine reaches the Python worker through CohereBackend and LineProcess, which also run the setup script while the speech model is installed">
 </picture>
 
-`AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file.
+`AudioImporter` converts any file AVFoundation can decode, including the first audio track of a movie, into the same WAV format. It runs on a Grand Central Dispatch queue, never on the Swift concurrency pool, because its reader blocks a thread per file. A one-hour stereo AAC file takes 1.9 s to import (`make bench`, M4 Pro, 2026-12-19).
 
 `TranscriptionEngine` owns the worker. It sends one request at a time and queues the rest. It does not know how a process starts: it is handed a function that starts one. In the app that function comes from `CohereBackend` and starts a real process through `LineProcess`. In the tests it starts an in-memory worker that answers like the real one, so `make test` needs no model.
 
@@ -117,12 +117,14 @@ The storage view shows the order of every write, and the background work that ke
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-storage-dark.svg">
-  <img src="diagrams/components-storage-light.svg" alt="Storage components: AppState writes the Database first, then NotesFolder exports the note's files, then AudioCompressor encodes the missing audio copies and hands each finished .m4a to NotesFolder; at launch WAVRecovery repairs the WAV files no note references">
+  <img src="diagrams/components-storage-light.svg" alt="Storage components: AppState writes the Database first and puts the written notes into its list in place, then NotesFolder exports the note's files, then AudioCompressor encodes the missing audio copies and hands each finished .m4a to NotesFolder; at launch WAVRecovery repairs the WAV files no note references">
 </picture>
 
 Every write goes to SQLite first. Only when it succeeds does `NotesFolder` write the note's folder. A database write that fails shows an alert, "Could not save the change: …", and nothing is exported.
 
-The audio copy in a note's folder is written later, in the background. `AudioCompressor` encodes the WAV into AAC on one serial queue, one note at a time. It never runs on the main thread or on the Swift concurrency pool, because encoding blocks its thread. On an M4 Pro, an hour of real speech took 1.7 s and became a 14.2 MB `.m4a` (2026-12-18). Each note is encoded once: its audio never changes after it is attached, so a copy that exists is up to date. The encoder writes into a temporary folder on the same volume. The finished file is then renamed into the note's folder, whose path is read again at that moment in case the note was renamed, moved or deleted meanwhile.
+A write does not read the notes back. The notes it wrote are what the database now holds, so `AppState+ListUpdates` puts them into the list in place, and reads the folder counts again only when a note changed folder. Saving one note, as the autosave does every 3 s while you type, takes 0.7 ms at 5,000 notes and 1.6 ms at 20,000, against 11.6 ms and 49 ms when every save reloaded. A full reload still runs at launch and after a folder or tag change, which are rare. Launch also got faster: the window shows the list after 169 ms at 5,000 notes and 268 ms at 20,000, against 291 ms and 778 ms before. Most of the old time went to checking the audio copies on the main thread. That check now runs as one background job on the copy queue, after the window is on screen. These numbers are `make bench` medians on an M4 Pro with 48 GB, 2026-12-19.
+
+The audio copy in a note's folder is written later, in the background. `AudioCompressor` encodes the WAV into AAC on one serial queue, one note at a time. It never runs on the main thread or on the Swift concurrency pool, because encoding blocks its thread. On an M4 Pro, an hour of real speech took 1.7 s and became a 14.2 MB `.m4a` (2026-12-18), and the copy of a one-hour import took 1.8 s (`make bench`, 2026-12-19). Each note is encoded once: its audio never changes after it is attached, so a copy that exists is up to date. The encoder writes into a temporary folder on the same volume. The finished file is then renamed into the note's folder, whose path is read again at that moment in case the note was renamed, moved or deleted meanwhile.
 
 `WAVRecovery` exists because the system's audio file writer fills in the WAV sizes only when the file is closed. A crash or a force-quit during a recording, unlike a normal quit, leaves every sample on disk behind a header that says "no audio". At launch the app looks for WAV files that no note references, repairs their headers and turns each one into a note titled "Recovered recording …". The waiting-notes pass described with the recording flow then transcribes it, and its title follows its first words.
 
@@ -132,7 +134,7 @@ The editing view shows what happens while you read, type, search and listen.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/components-editing-dark.svg">
-  <img src="diagrams/components-editing-light.svg" alt="Editing components: views read AppState, bind the AppKit editor to NoteDraft and play audio through AudioPlayback; Option-click, Play from Here and Command-Return go to TranscriptSync and TranscriptTimeline, which match the text to the stored words and seek the player; each edit in NoteDraft restarts the autosave in AppState, which saves through the Database and NotesFolder, reads the selected note's word timings and runs the typed search through NoteSearch and SearchIndex">
+  <img src="diagrams/components-editing-light.svg" alt="Editing components: views read AppState, bind the AppKit editor to NoteDraft and play audio through AudioPlayback; Option-click, Play from Here and Command-Return go to TranscriptSync and TranscriptTimeline, which match the text to the stored words and seek the player; each edit in NoteDraft restarts the autosave in AppState, which saves through the Database and NotesFolder, reads the selected note's word timings and passes the notes, the sidebar choice and the search to NoteFilter, which runs NoteSearch and SearchIndex only when one of them changed">
 </picture>
 
 `NoteDraft` holds the title and text of the selected note while you type. It is a separate object so that a keystroke redraws only the editor, not every view that watches `AppState`. With 5,000 notes a keystroke costs about 2 ms to render this way, against 17.9 ms when every view redrew (`make bench`, editor typing suite, M4 Pro, 2026-12-18).
@@ -153,6 +155,10 @@ Search works on words. Every word you type must appear somewhere in the note's t
 | Now, a keystroke | 2 to 4 ms | 10 to 17 ms |
 
 A SQLite full-text index was rejected: it matches the start of words, so "unione" would stop finding "riunione", and it is one more table to keep in step with every write.
+
+The note list was the slow part at scale, not the search. Every change of `AppState`, even a click on a note, redraws the list, which asks for its notes again. `NoteFilter` keeps the last notes until the notes, the sidebar choice or the search change, so a click does not search the library again. SwiftUI's list also works out the difference between its old and new rows, and adding thousands of rows to a list that already shows some takes it seconds. Clearing a search, or going from Favorites to All Notes, froze the window for 10 to 15 s at 5,000 notes and never finished at 20,000. `NoteFilter` now has the list built anew whenever it may gain rows: another sidebar choice, a shorter search, or a word removed. A new list costs about 65 ms at any size, because only the rows on screen are drawn, so those two actions now take 64 to 72 ms. A change that can only remove rows, such as one more letter in the search, still goes through SwiftUI's difference, which is then faster than a rebuild (`make bench`, M4 Pro, 2026-12-19).
+
+The app marks these hot paths with signposts: launch, loading the notes, filtering the list and saving. They cost nothing measurable when nothing records. `SyntheticLibrary` generates a library of up to 20,000 notes in a temporary folder for the benchmarks and for profiling, never in your data folders. [CONTRIBUTING.md](CONTRIBUTING.md#profiling) shows how to use them.
 
 ## Core flows
 
@@ -240,7 +246,7 @@ SQLite is the only source of truth. The database uses WAL journaling and enforce
   <img src="diagrams/data-model-light.svg" alt="Data model: folders hold transcriptions, which link to tags through transcription_tags and have at most one word_timings row; vocabulary stands alone">
 </picture>
 
-Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file and its row in `word_timings`. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. With 5,000 notes, `make bench` measures 11 ms to load all notes and 13 ms to update one note and reload (M4 Pro, 2026-12-18). Search does not query the database; it is measured in the search section above.
+Deleting a folder sets `folder_id` to NULL, so its notes move to Uncategorized. Deleting a note or a tag deletes its rows in `transcription_tags`. Deleting a note also deletes its WAV file and its row in `word_timings`. A note and its tags are always saved in one transaction. The note list loads every note's tags in one query, not one query per note. Loading every note takes 11 ms at 5,000 notes and 49 ms at 20,000, but only at launch and after a folder or tag change. Saving one note puts it into the list in place, in 0.7 ms at 5,000 notes and 1.6 ms at 20,000 (`make bench`, M4 Pro, 2026-12-19). Search does not query the database; it is measured in the search section above.
 
 Two naming rules are kept by the app rather than the schema. Tag names are unique ignoring case, as in Obsidian: creating "AWS" when "aws" exists returns the existing tag, and a rename to a taken name is refused. A tag's name is in the front matter of each of its notes, so renaming or deleting a tag rewrites those notes' Markdown, and deleting asks first with the number of notes that carry it. Folder names must not share a directory on disk. The notes folder drops the characters `/ \ : * ? " < > |` from names, and the Mac's default volume ignores case, so "Work", "work" and "Wo/rk" would be one directory and mix their notes. Such a rename is refused with the reason. Accents still count, so "Citta" and "Città" are two folders. New Folder numbers itself like Finder: "New Folder 2" when "New Folder" exists. Duplicates in a database from before this rule are left as they are, because every note has its own directory with its id in the name, so nothing is overwritten.
 
