@@ -1,10 +1,13 @@
 ---
 type: decision
 description: Why WhisperNotes keeps only Cohere Transcribe, runs it on MLX-Audio, and always runs Silero VAD first.
-status: active
-archived: false
+status: superseded
+archived: true
 work_status: completed
 plan: docs/plans/archive/2026-12-06__cohere-mlx-single-engine
+superseded_by: docs/chronicles/2026-12-18__transcribe-2-worker-and-background-flow
+supersedes:
+  - docs/chronicles/archive/2026-07-06__cohere-transcribe-engine-and-recording-smoke-test
 ---
 
 # Cohere on MLX as the only engine, with Silero VAD

@@ -4,12 +4,12 @@ description: Move the Cohere backend from PyTorch to MLX-Audio and remove the wh
 status: active
 archived: true
 work_status: completed
-chronicle: docs/chronicles/2026-12-06__cohere-mlx-single-engine
+chronicle: docs/chronicles/archive/2026-12-06__cohere-mlx-single-engine
 ---
 
 # Cohere on MLX as the only engine
 
-Reasons and rejected alternatives: [chronicle](../../chronicles/2026-12-06__cohere-mlx-single-engine.md).
+Reasons and rejected alternatives: [chronicle](../../chronicles/archive/2026-12-06__cohere-mlx-single-engine.md).
 
 ## What will change
 
@@ -47,7 +47,7 @@ Old UserDefaults keys (`selectedEngine`, `whisperPath`, `modelPath`, `voxtral*`,
 Current step: waiting for the owner to record a spoken note in the app (the only open check).
 Research: see the italian-transcriber chronicle `docs/chronicles/2026-12-06__mlx-audio-0-6-vad.md`.
 Standards: none for Swift in development-skills; local SwiftLint and SwiftFormat rules.
-Decisions that changed the plan: [chronicle](../../chronicles/2026-12-06__cohere-mlx-single-engine.md), VAD and smoke-test sections. Also: the configured Python (`/opt/anaconda3/envs/whisper`) and the App Support venv do not exist, so the Cohere engine does not work today and the old PyTorch backend cannot be timed. The reference is the PyTorch measurement in the italian-transcriber README: 12,34 s and 8,70 GB on the same memo.
+Decisions that changed the plan: [chronicle](../../chronicles/archive/2026-12-06__cohere-mlx-single-engine.md), VAD and smoke-test sections. Also: the configured Python (`/opt/anaconda3/envs/whisper`) and the App Support venv do not exist, so the Cohere engine does not work today and the old PyTorch backend cannot be timed. The reference is the PyTorch measurement in the italian-transcriber README: 12,34 s and 8,70 GB on the same memo.
 Contested design decisions: None.
 Verification: before, 127 tests pass. After, 122 tests pass and SwiftLint strict finds 0 violations; SwiftFormat lint still flags `wrapIfStatementBodies` in untouched lines of 5 files (8 before the change), a rule newer than the code. `./build.sh` passes. Backend without VAD: memo 5.47 / 3.56 / 3.58 s, 4.30 GB, same text as the CLI. Backend with VAD: 60 s noise 0 words in 1.3 s; silent smoke recording 0 words; memo 532 words in 6.5 s; memo with two 60 s noise gaps 535 words in 7.0 s. After the review fix (one batch, model loaded only with speech): noise 0 words in 0.67 s with 115 MB; memo 532 words in 5.2 s, 4.34 GB; noise-gap memo 537 words in 5.8 s. App smoke test: first run passed the pipeline (record, bundled script, DB row, Markdown) but the text was invented from a silent recording; with VAD and the phrase check it fails with "does not contain the spoken phrase" because the microphone did not hear `say`. Notes setting unchanged by the second run. Not checked: a real spoken recording in the app.
 Review: staff-review 2026-12-06: no CRITICAL or HIGH. Fixed: MEDIUM one-at-a-time VAD runs (now one batch); LOW ja/zh join; LOW README claim; stderr pipe risk (progress bars off). Open: CANNOT_VERIFY real spoken recording in the app.

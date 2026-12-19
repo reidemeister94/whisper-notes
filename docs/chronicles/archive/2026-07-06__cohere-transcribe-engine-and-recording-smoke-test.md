@@ -1,9 +1,10 @@
 ---
 type: decision
 description: Why Cohere Transcribe was added as a bundled backend and why the recording smoke test exists.
-status: active
-archived: false
+status: superseded
+archived: true
 work_status: completed
+superseded_by: docs/chronicles/archive/2026-12-06__cohere-mlx-single-engine
 ---
 
 # Cohere Transcribe Engine & Recording Smoke Test

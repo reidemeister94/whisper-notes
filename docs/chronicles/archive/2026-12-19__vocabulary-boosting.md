@@ -1,9 +1,10 @@
 ---
 type: decision
-description: Why the worker can boost vocabulary phrases while decoding but the app does not use it yet, what the partial measurements showed, and what the gate still needs.
-status: active
-archived: false
-work_status: partial
+description: Why decode-time vocabulary boosting was tried and not adopted, its partial measurements, and what a new attempt needs.
+status: obsolete
+archived: true
+work_status: completed
+obsolete_reason: "2026-12-19, not adopted: the session closed before the gate ran and the boost code was reverted. The targeted term set and the MLX cache fix stay in use."
 ---
 
 # Vocabulary boosting

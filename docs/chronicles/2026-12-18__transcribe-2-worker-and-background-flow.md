@@ -4,6 +4,8 @@ description: Why the app moved to Cohere Transcribe 2, keeps the model in a long
 status: active
 archived: false
 work_status: completed
+supersedes:
+  - docs/chronicles/archive/2026-12-06__cohere-mlx-single-engine
 ---
 
 # Cohere Transcribe 2, a long-lived worker, and the note created first
@@ -22,7 +24,7 @@ The recording sheet stayed open and blocked the app during transcription. The no
 
 **Cohere Transcribe 2 stays the engine.** On the Open ASR Leaderboard Italian table it is first with 2.56 WER; the next model has 3.02. An independent test by a competing app (FLEURS Italian, 2026-12-11) gave 1.45 for Transcribe 2, 2.48 for Parakeet Ultra, 2.58 for Whisper turbo and 4.39 for Apple Speech. Parakeet Ultra is about 7 times faster and makes about 70% more Italian errors. No streaming model is usable for Italian: Voxtral Realtime has 6.44 WER and Nemotron streaming 8.78.
 
-**No VAD.** Transcribe 2 returns no text for silence and noise: 60 s of pink noise gave 0 words, where the older model invented 212. This replaces the "Silero VAD on every recording" decision of [2026-12-06](2026-12-06__cohere-mlx-single-engine.md) and removes the dependency on an internal MLX-Audio module.
+**No VAD.** Transcribe 2 returns no text for silence and noise: 60 s of pink noise gave 0 words, where the older model invented 212. This replaces the "Silero VAD on every recording" decision of [2026-12-06](archive/2026-12-06__cohere-mlx-single-engine.md) and removes the dependency on an internal MLX-Audio module.
 
 **`mlx-audio==0.6.12`, full-precision weights.** Compared with 0.6.10 on 23 files, the text was identical and the speed equal within noise. The 4-bit community weights measured slower, and no source shows the 8-bit weights are faster. `mlx` stays at 0.32.5 because 0.33 ships no macOS 14 wheels.
 
