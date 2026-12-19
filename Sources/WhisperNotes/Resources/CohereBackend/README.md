@@ -41,6 +41,7 @@ flushed after each line. The worker handles one request at a time, in order.
 | `{"id":1,"op":"load"}` | `{"id":1,"ok":true,"seconds":0.3}` once the model is in memory |
 | `{"id":2,"op":"transcribe","audio":"/abs/file.wav","language":"it","verbatim":false}` | `{"id":2,"ok":true,"text":"...","seconds":1.3}` |
 | the same with `"timestamps":true` | `{"id":2,"ok":true,"text":"...","words":[{"w":"Ciao,","s":0.12,"e":0.5},...],"seconds":1.4}` |
+| the same with `"boost":["AWS","pull request"]` (experimental) | the same answer, decoded with the phrases favored |
 
 - `id` is any JSON value and comes back unchanged; a line that is not valid JSON gets
   `"id":null`.
@@ -66,6 +67,10 @@ flushed after each line. The worker handles one request at a time, in order.
   after each batch of pieces, `done` of `total` pieces transcribed. Audio of one piece sends
   none.
 - A line with `event` is never the final answer to a request.
+- `boost` is an experiment the app does not send: a list of phrases, default empty. With
+  phrases, decoding adds 6 to the logit of every token that continues a phrase the model
+  has started, so "Pidantic" can end as "Pydantic". Without it, decoding runs the same
+  operations as before. See "Vocabulary boosting" below.
 
 stdout carries only these lines: the script moves every other write, from Python or C, to
 stderr. stderr is a free-form log; the client must keep reading it (or send it to a file),
@@ -93,9 +98,9 @@ its CTC and word-boundary logits (`_alignment_logits`) once the batch is decoded
 `ReferenceAligner` then times the words of the batch's pieces together (`align_across`).
 Upstream aligns all pieces of a recording at once and only above 4 GB of logits one piece at
 a time; one batch at a time keeps the logits to about 210 MB. The aligner works in numpy on
-the CPU, so it runs on a second thread while the GPU does the next batch. After the logits
-are copied, the worker empties MLX's buffer cache: the heads' 26 MB buffers otherwise stay in
-it, 1.9 GB more on 13 minutes.
+the CPU, so it runs on a second thread while the GPU does the next batch. After each batch
+the worker empties MLX's buffer cache: the heads' 26 MB buffers otherwise stay in it, 1.9 GB
+more on 13 minutes.
 
 On the owner's recordings the timings equal upstream's `generate(word_timestamps=True)` for
 every word on 1, 4 and 8 pieces (one batch). On 13 and 24 minutes, 2 of 1,340 and 8 of 2,422
@@ -147,6 +152,21 @@ partly the same recordings) two pieces changed: one lost five commas and a repea
 "domani", the other read "mancano due settimane allo stipendio" for "manca due settimane lo
 stipendio".
 
+## Vocabulary boosting
+
+An experiment, not used by the app; [the chronicle](../../../../docs/chronicles/2026-12-19__vocabulary-boosting.md)
+has its measurements and what is still missing. Each phrase is encoded as the model writes it
+after a space and right after an apostrophe ("l'API"), as typed and with a capital first
+letter. The token sequences form a prefix tree, flattened into two small tables (bonus and
+next state, per tree state and per phrase token) that live on the GPU, with one state per
+batch row, so the decoding loop still never waits for the CPU. Only tokens that continue a
+phrase get the bonus: boosting first tokens, often a single capital letter, pushed unclear
+speech into Title Case words.
+
+After each batch the worker empties MLX's buffer cache, with or without timestamps: without
+it, a 24-minute transcription without timestamps left about 7 GB in the cache. Peak memory
+with this change has not been measured yet.
+
 ## Audio input
 
 MLX-Audio reads WAV (any sample rate and channel count), MP3 and FLAC without ffmpeg.
@@ -164,6 +184,7 @@ WHISPER_NOTES_COHERE_PYTHON=<venv>/bin/python uv run pytest tests/test_integrati
 uv run python bench_transcribe.py --fixtures [file.wav ...] [--json runs/<date>.json]
 uv run python eval_accuracy.py [--model ID] [--verbatim] [--script PATH] [--extra JSON]
 uv run python eval_accuracy.py --compare baselines/fleurs-it-v1-clean.json <new>.json
+uv run python eval_accuracy.py --set "$(uv run python term_set.py)" [--boost FILE]
 ```
 
 The benchmark drives this script in both modes with the Python of `--python` (default

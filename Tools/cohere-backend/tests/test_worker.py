@@ -77,8 +77,16 @@ def test_transcribe_loads_lazily_and_returns_stripped_text(audio: Path) -> None:
     assert response["text"] == "ciao mondo"
     assert isinstance(response["seconds"], float)
     assert loader.model.calls == [
-        (str(audio), {"language": "fr", "transcript_mode": "clean", "max_tokens": 512})
+        (str(audio), {"language": "fr", "transcript_mode": "clean", "max_tokens": 512, "boost": []})
     ]
+
+
+def test_boost_phrases_reach_the_model(audio: Path) -> None:
+    loader = FakeLoader()
+    request = {"id": 1, "op": "transcribe", "audio": str(audio), "boost": ["AWS", "Kubernetes"]}
+    [response] = run([request], loader)
+    assert response["ok"] is True
+    assert loader.model.calls[0][1]["boost"] == ["AWS", "Kubernetes"]
 
 
 def test_transcribe_defaults_to_italian_and_verbatim_switches_mode(audio: Path) -> None:
@@ -112,6 +120,8 @@ def test_missing_audio_is_an_error_and_does_not_load_the_model(tmp_path: Path) -
         ({"id": 4, "op": "transcribe", "audio": "/a.wav", "language": 3}, "Field 'language'"),
         ({"id": 4, "op": "transcribe", "audio": "/a.wav", "verbatim": "yes"}, "Field 'verbatim'"),
         ({"id": 4, "op": "transcribe", "audio": "/a.wav", "timestamps": 1}, "Field 'timestamps'"),
+        ({"id": 4, "op": "transcribe", "audio": "/a.wav", "boost": "AWS"}, "Field 'boost'"),
+        ({"id": 4, "op": "transcribe", "audio": "/a.wav", "boost": ["AWS", 3]}, "Field 'boost'"),
     ],
 )
 def test_bad_requests_get_an_error_and_the_worker_keeps_serving(

@@ -1,0 +1,27 @@
+Docker	L'immagine Docker pesa quasi due gigabyte, va ridotta.
+OAuth	Il token di OAuth scade dopo un'ora.
+Next.js	Abbiamo aggiornato Next.js all'ultima versione senza problemi.	Abbiamo aggiornato Next gei es all'ultima versione senza problemi.
+Pydantic	Il modello Pydantic rifiuta le date nel formato sbagliato.
+pytest	Con pytest i test girano in parallelo su tutti i core.
+Datadog	Il conto di Datadog è più alto di quello dei server.
+Jira	Sposta il ticket su Jira nella colonna dei completati.
+Azure	Le credenziali di Azure scadono a fine mese.
+PyTorch	Con PyTorch il modello si addestra anche sul Mac.
+Hugging Face	I pesi del modello sono pubblicati su Hugging Face.
+Ollama	Ho scaricato un modello piccolo su Ollama per provarlo.
+Homebrew	Aggiorna Homebrew prima di installare la nuova versione.
+Ruff	Ho aggiunto Ruff ai controlli prima del commit.
+ESLint	La regola di ESLint sulle importazioni va disattivata.
+Vite	Con Vite la compilazione del frontend dura due secondi.
+Node.js	La versione di Node.js sul server è troppo vecchia.	La versione di Nod gei es sul server è troppo vecchia.
+Rust	Il parser in Rust è dieci volte più veloce.
+webhook	Il webhook del magazzino ha smesso di arrivare ieri.
+middleware	Ho aggiunto un middleware che registra ogni richiesta.
+GitHub Actions	Il job di GitHub Actions si è bloccato sull'installazione.
+Keycloak	Il realm di Keycloak va esportato prima dell'aggiornamento.
+EventBridge	Abbiamo collegato EventBridge alla coda degli ordini.
+OpenTelemetry	Le tracce di OpenTelemetry arrivano tutte nello stesso posto.
+Polars	Con Polars il report si genera in pochi secondi.
+JSON	Il file JSON ha un campo in più che il parser non conosce.	Il file geison ha un campo in più che il parser non conosce.
+YAML	Un errore di indentazione nel YAML ha bloccato il rilascio.
+MFA	Ho perso il telefono e non riesco a fare l'MFA.

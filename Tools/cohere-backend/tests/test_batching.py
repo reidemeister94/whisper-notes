@@ -87,15 +87,21 @@ class OrderedPieces(backend.BatchedTranscriber):
         super().__init__(model)
         self.batch_sizes: list[int] = []
         self.budgets: list[int] = []
+        self.boosters: list[object] = []
 
     def energies(self, waveform: list[int]):  # type: ignore[override]
         return lambda starts: [1.0] * len(starts)
 
+    def booster(self, phrases: list[str]):  # type: ignore[override]
+        return ("booster", tuple(phrases))
+
     def transcribe_pieces(
-        self, pieces: list, prompt: list[int], budget: int, timestamps: bool = False
-    ) -> tuple[list[str], list]:
+        self, pieces: list, prompt: list[int], budget: int, timestamps: bool = False,
+        booster=None,
+    ) -> tuple[list[str], list]:  # fmt: skip
         self.batch_sizes.append(len(pieces))
         self.budgets.append(budget)
+        self.boosters.append(booster)
         rows = (
             [backend.AlignmentRow("ctc", "boundary", len(p), p) for p in pieces]
             if timestamps
@@ -140,6 +146,20 @@ def test_texts_keep_the_order_of_the_pieces_across_batches(
     assert progress == [(4, 10), (8, 10), (10, 10)]
     # The budget leaves room for the prompt within the decoder's positions.
     assert transcriber.budgets == [97, 97, 97]
+    assert transcriber.boosters == [None, None, None]
+
+
+def test_one_booster_serves_every_batch_of_a_request(
+    audio_of, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backend, "BATCH_SIZE", 4)
+    audio_of(list(range(300_000)))
+    transcriber = OrderedPieces()
+    transcriber.transcribe(
+        "a.wav", language="it", transcript_mode="clean", max_tokens=512,
+        on_progress=lambda done, total: None, boost=["AWS", "pull request"],
+    )  # fmt: skip
+    assert transcriber.boosters == [("booster", ("AWS", "pull request"))] * 3
 
 
 def test_a_single_piece_sends_no_progress_and_empty_audio_no_text(audio_of) -> None:

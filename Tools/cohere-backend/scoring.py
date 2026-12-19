@@ -90,6 +90,13 @@ def normalize(text: str) -> str:
     return " ".join(words(text))
 
 
+def count_phrase(phrase: str, text: str) -> int:
+    """How often the normalized words of `phrase` appear in a row in `text`."""
+    target, found = words(phrase), words(text)
+    size = len(target)
+    return sum(found[i : i + size] == target for i in range(len(found) - size + 1)) if size else 0
+
+
 def edit_distance(reference: Sequence[Hashable], hypothesis: Sequence[Hashable]) -> int:
     """Levenshtein distance with the bit-parallel algorithm of Myers and Hyyrö.
 

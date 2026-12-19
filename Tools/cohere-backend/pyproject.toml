@@ -26,4 +26,4 @@ dev = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["bench_transcribe", "cohere_transcribe", "eval_accuracy", "eval_dataset", "scoring"]
+known-first-party = ["bench_transcribe", "cohere_transcribe", "eval_accuracy", "eval_dataset", "scoring", "term_set"]
