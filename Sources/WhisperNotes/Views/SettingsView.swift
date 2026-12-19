@@ -48,9 +48,12 @@ public struct SettingsView: View {
                         Button("Choose\u{2026}") { chooseNotesFolder() }
                     }
                 }
-                Text("Every note is also saved here as a Markdown file. A new folder receives every note.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Every note is also saved here in its own folder: a Markdown file and a compressed copy of its audio. "
+                        + "A new folder receives every note."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

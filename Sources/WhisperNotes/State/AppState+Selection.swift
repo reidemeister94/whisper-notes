@@ -12,6 +12,13 @@ extension AppState {
         selectedNoteIds = Set(filteredTranscriptions.map(\.id))
     }
 
+    /// Cmd+C in the list and Copy Text: the texts in list order, separated by a blank line. The edited note is saved
+    /// first, so its text is the one on screen.
+    func copiedText(of ids: Set<UUID>) -> String {
+        flushDraft()
+        return transcriptions.filter { ids.contains($0.id) }.map(\.content).joined(separator: "\n\n")
+    }
+
     func moveNotes(_ ids: Set<UUID>, toFolder folderId: UUID?) {
         updateNotes(ids) { $0.folderId = folderId }
     }
@@ -22,6 +29,10 @@ extension AppState {
                 note.tags.append(tag)
             }
         }
+    }
+
+    func removeTag(_ tag: Tag, fromNotes ids: Set<UUID>) {
+        updateNotes(ids) { $0.tags.removeAll { $0.id == tag.id } }
     }
 
     /// Cmd+D. Like Finder's tags: favorites all of them unless every one already is.

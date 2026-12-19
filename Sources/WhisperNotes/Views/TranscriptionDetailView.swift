@@ -85,7 +85,10 @@ struct TranscriptionDetailView: View {
             Button {
                 state.toggleFavorite(transcription)
             } label: {
-                Label("Favorite", systemImage: transcription.isFavorite ? "star.fill" : "star")
+                Label(
+                    transcription.isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                    systemImage: transcription.isFavorite ? "star.fill" : "star"
+                )
             }
             .help(transcription.isFavorite ? "Remove from Favorites (\u{2318}D)" : "Add to Favorites (\u{2318}D)")
 
@@ -106,10 +109,7 @@ struct TranscriptionDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Copy Text") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(draft.content, forType: .string)
-            }
+            Button("Copy Text") { NoteActions.copy(draft.content) }
             MoveToFolderMenu(ids: [transcription.id])
             ShowInFinderButton(ids: [transcription.id])
             Button("Transcribe Again\u{2026}") {

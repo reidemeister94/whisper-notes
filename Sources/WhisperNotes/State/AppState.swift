@@ -73,6 +73,8 @@ public final class AppState: ObservableObject {
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var notesToDelete: Set<UUID>?
     @Published var folderToDelete: Folder?
+    /// The folder whose name the sidebar shows in a text field.
+    @Published var folderBeingRenamed: UUID?
 
     /// User-facing error message (setting non-nil triggers an alert)
     @Published var errorMessage: String?
@@ -347,10 +349,10 @@ public final class AppState: ObservableObject {
         reload()
     }
 
+    /// The single-note actions take the note a view rendered but change only their field of the stored note, so
+    /// text that arrived since is kept.
     func toggleFavorite(_ t: Transcription) {
-        var updated = t
-        updated.isFavorite.toggle()
-        updateTranscription(updated)
+        toggleFavorite([t.id])
     }
 
     // MARK: - Folder CRUD
@@ -409,17 +411,11 @@ public final class AppState: ObservableObject {
     }
 
     func addTag(_ tag: Tag, to transcription: Transcription) {
-        var updated = transcription
-        if !updated.tags.contains(where: { $0.id == tag.id }) {
-            updated.tags.append(tag)
-            updateTranscription(updated)
-        }
+        addTag(tag, toNotes: [transcription.id])
     }
 
     func removeTag(_ tag: Tag, from transcription: Transcription) {
-        var updated = transcription
-        updated.tags.removeAll { $0.id == tag.id }
-        updateTranscription(updated)
+        removeTag(tag, fromNotes: [transcription.id])
     }
 
     // MARK: - Delete confirmation
@@ -460,9 +456,7 @@ public final class AppState: ObservableObject {
     // MARK: - Keyboard shortcut helpers
 
     func moveTranscriptionToFolder(_ transcription: Transcription, folderId: UUID?) {
-        var updated = transcription
-        updated.folderId = folderId
-        updateTranscription(updated)
+        moveNotes([transcription.id], toFolder: folderId)
     }
 
     // MARK: - Helpers

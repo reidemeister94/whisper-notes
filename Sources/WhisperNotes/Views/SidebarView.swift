@@ -2,13 +2,8 @@ import SwiftUI
 
 struct SidebarView: View {
     @EnvironmentObject var state: AppState
-    @State private var newFolderName = ""
-    @State private var isAddingFolder = false
-    @State private var newTagName = ""
     @State private var newTagColor = Tag.presetColors[4]
     @State private var isAddingTag = false
-    @State private var renamingFolder: Folder?
-    @State private var renameText = ""
     @State private var isFoldersSectionExpanded = true
     @State private var isTagsSectionExpanded = true
 
@@ -31,15 +26,10 @@ struct SidebarView: View {
             // Folders
             Section(isExpanded: $isFoldersSectionExpanded) {
                 ForEach(state.folders) { folder in
-                    if renamingFolder?.id == folder.id {
-                        TextField("Folder name", text: $renameText)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit {
-                                if !renameText.isEmpty {
-                                    state.renameFolder(folder, to: renameText)
-                                }
-                                renamingFolder = nil
-                            }
+                    if state.folderBeingRenamed == folder.id {
+                        InlineNameField("Folder name", text: folder.name) { name in
+                            state.finishRenamingFolder(folder.id, to: name)
+                        }
                     } else {
                         sidebarRow(folder.name, icon: "folder", count: folder.transcriptionCount)
                             .tag(SidebarSelection.folder(folder.id))
@@ -48,8 +38,7 @@ struct SidebarView: View {
                             }
                             .contextMenu {
                                 Button("Rename") {
-                                    renameText = folder.name
-                                    renamingFolder = folder
+                                    state.folderBeingRenamed = folder.id
                                 }
                                 Divider()
                                 Button("Delete", role: .destructive) {
@@ -58,25 +47,12 @@ struct SidebarView: View {
                             }
                     }
                 }
-
-                if isAddingFolder {
-                    TextField("Folder name", text: $newFolderName)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit {
-                            if !newFolderName.isEmpty {
-                                state.createFolder(name: newFolderName)
-                                isFoldersSectionExpanded = true
-                            }
-                            newFolderName = ""
-                            isAddingFolder = false
-                        }
-                }
             } header: {
                 HStack {
                     Text("Folders")
                     Spacer()
                     Button {
-                        isAddingFolder = true
+                        state.newFolder()
                     } label: {
                         Image(systemName: "plus")
                     }
@@ -107,24 +83,23 @@ struct SidebarView: View {
 
                 if isAddingTag {
                     HStack(spacing: 6) {
-                        TextField("Tag name", text: $newTagName)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit {
-                                if !newTagName.isEmpty {
-                                    state.createTag(name: newTagName, color: newTagColor)
-                                    isTagsSectionExpanded = true
-                                }
-                                newTagName = ""
-                                isAddingTag = false
+                        // Not saved on focus loss: choosing the color next to it takes the focus.
+                        InlineNameField("Tag name", savesOnFocusLoss: false) { name in
+                            let name = name?.trimmingCharacters(in: .whitespaces) ?? ""
+                            if !name.isEmpty {
+                                state.createTag(name: name, color: newTagColor)
                             }
+                            isAddingTag = false
+                        }
 
                         Menu {
                             ForEach(Tag.presetColors, id: \.self) { color in
                                 Button {
                                     newTagColor = color
                                 } label: {
+                                    // The name is what VoiceOver reads; the swatch is the icon.
                                     Label(
-                                        color == newTagColor ? "Selected" : "",
+                                        Tag.colorName(color),
                                         systemImage: color == newTagColor ? "checkmark.circle.fill" : "circle.fill"
                                     )
                                 }
@@ -138,6 +113,7 @@ struct SidebarView: View {
                         .menuStyle(.borderlessButton)
                         .frame(width: 24)
                         .accessibilityLabel("Tag color")
+                        .accessibilityValue(Tag.colorName(newTagColor))
                         .accessibilityHint("Choose a color for the new tag")
                     }
                 }
@@ -147,6 +123,7 @@ struct SidebarView: View {
                     Spacer()
                     Button {
                         newTagColor = Tag.presetColors.randomElement() ?? Tag.presetColors[4]
+                        isTagsSectionExpanded = true
                         isAddingTag = true
                     } label: {
                         Image(systemName: "plus")
@@ -158,6 +135,12 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // Cmd+Shift+N names its folder here, also when the section was collapsed.
+        .onChange(of: state.folderBeingRenamed) { _, id in
+            if id != nil {
+                isFoldersSectionExpanded = true
+            }
+        }
     }
 
     private func sidebarRow(_ title: String, icon: String, count: Int) -> some View {

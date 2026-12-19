@@ -8,6 +8,7 @@ struct NoteActions: View {
 
     var body: some View {
         if !ids.isEmpty {
+            Button("Copy Text") { NoteActions.copy(state.copiedText(of: ids)) }
             FavoriteButton(ids: ids)
             MoveToFolderMenu(ids: ids)
             AddTagMenu(ids: ids)
@@ -17,6 +18,13 @@ struct NoteActions: View {
                 state.confirmDeleteNotes(ids)
             }
         }
+    }
+}
+
+extension NoteActions {
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -102,6 +110,7 @@ struct MultipleSelectionView: View {
             .fixedSize()
             .padding(.top, 8)
             HStack {
+                Button("Copy Text") { NoteActions.copy(state.copiedText(of: ids)) }
                 FavoriteButton(ids: ids)
                 ShowInFinderButton(ids: ids)
                 Button("Delete\u{2026}", role: .destructive) { state.confirmDeleteNotes(ids) }

@@ -53,7 +53,7 @@ struct TagPickerView: View {
                     .clipShape(Capsule())
                 }
 
-                TextField("Add tag...", text: $inputText)
+                TextField("Add tag\u{2026}", text: $inputText)
                     .textFieldStyle(.plain)
                     .font(.caption)
                     .frame(minWidth: 60)

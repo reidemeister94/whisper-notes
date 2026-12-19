@@ -12,12 +12,14 @@ struct AudioPlayerBar: View {
                 Image(systemName: "gobackward.10")
             }
             .help("Back 10 seconds")
+            .accessibilityLabel("Back 10 seconds")
 
             Button(action: playback.togglePlayPause) {
                 Image(systemName: playback.status == .playing ? "pause.fill" : "play.fill")
                     .frame(width: 14)
             }
             .help(playback.status == .playing ? "Pause (Space)" : "Play (Space)")
+            .accessibilityLabel(playback.status == .playing ? "Pause" : "Play")
 
             Text(AudioPlayback.timeLabel(playback.currentTime))
                 .monospacedDigit()
@@ -26,6 +28,10 @@ struct AudioPlayerBar: View {
                 in: 0 ... max(playback.duration, 1)
             )
             .controlSize(.small)
+            .accessibilityLabel("Playback position")
+            .accessibilityValue(
+                "\(AudioPlayback.timeLabel(playback.currentTime)) of \(AudioPlayback.timeLabel(playback.duration))"
+            )
             Text(AudioPlayback.timeLabel(playback.duration))
                 .monospacedDigit()
 
@@ -33,6 +39,8 @@ struct AudioPlayerBar: View {
                 .monospacedDigit()
                 .frame(minWidth: 32)
                 .help("Playback speed")
+                .accessibilityLabel("Playback speed")
+                .accessibilityValue(playback.rate.label)
         }
         .font(.caption)
         .foregroundStyle(.secondary)

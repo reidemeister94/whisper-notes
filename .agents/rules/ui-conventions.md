@@ -7,16 +7,19 @@ paths:
 
 TextField `.onSubmit` fires only on Enter, NOT on focus loss. Commit pending state (e.g. a new folder name) before any action the user can trigger by clicking a button (e.g. Start Recording), or the pending value is lost.
 
+Names typed in the sidebar (a folder's name, a new tag) use `InlineNameField`: focused when it appears, saved on Enter and on focus loss, dropped on Esc. The new-tag field does not save on focus loss, because choosing its color takes the focus. The folder being named is `AppState.folderBeingRenamed`, so a menu command can start it.
+
 Sidebar `Section` must use an `isExpanded:` binding — required for reliable rendering when data changes dynamically (e.g. first folder creation transitions empty → non-empty).
 
 Keyboard shortcuts (defined in `AppCommands.swift`):
 | Shortcut | Action |
 |----------|--------|
 | Cmd+N | New Recording: starts a take and shows the sheet, reopening the main window if it is closed (the default New Window command is removed) |
-| Cmd+Shift+N | New Folder |
+| Cmd+Shift+N | New Folder: like Finder, the folder is created at once with its name in a text field in the sidebar; the sidebar's + does the same |
 | Cmd+S | Save the note's edits now (File > Save) |
 | Cmd+A | Select every note in the list; in a text field it selects text, because the field answers first |
-| Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count |
+| Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count. Pressed while a text field or the editor has focus, Cmd+Delete deletes to the start of the line instead (`DeleteCommand`), because a menu shortcut runs before the field sees the key |
+| Cmd+C in the list | Copy the selected notes' text, in list order with a blank line between (also Copy Text in the context menu and the multiple-selection pane); a focused field copies its own selection |
 | Cmd+F | Focus the toolbar search field (macOS 15+; on 14 it does nothing) |
 | Cmd+D | Favorite the selected notes; unfavorite only when all are favorites |
 | Cmd+Shift+I | Import Audio |
@@ -38,9 +41,9 @@ Recording UI:
 - The Record button floats at the foot of the notes list, large and red; while any take runs, from any entry point, it reads Stop with the elapsed time.
 - Record and Cmd+N start the take and show the sheet (`startNewRecording`); Stop calls `QuickCapture.toggle()`, like the shortcut and the menu bar. The sheet only supplies `TakeOptions`, shows the shared state and offers Stop and Save or Cancel; Cancel discards the take, after a confirmation from 30 s on.
 - `RecordingPanel` draws the sheet from plain values (`TakeDisplay`), so the screenshot suite can show it mid-take without a microphone.
-- A take is saved with the sheet's title, folder and language when a sheet is on screen at save time, whoever started or stopped it; a new-folder name still being typed is created then. With no sheet it gets a dated title, no folder and the default language.
+- A take is saved with the sheet's title, folder and language when a sheet is on screen at save time, whoever started or stopped it; a new-folder name still being typed is created then. With no sheet it gets a dated title, no folder and the default language, its text is copied when it arrives only if the clipboard has not changed since Stop (a long take's text comes many seconds later, and the user's own copy must not be replaced), and the selection stays on the note the user had, because the shortcut is often pressed while typing in another note; a take saved from the sheet is selected.
 - Everything after stop goes through `QuickCapture`'s one save, for Stop from any entry point and for an interrupted recording. The sheet closes at once; the note shows the transcription state.
-- The sheet cannot be dismissed while recording; if it disappears anyway, `QuickCapture` stops and saves.
+- The sheet cannot be dismissed while recording, and Esc does nothing then (Cancel takes Esc only when idle), because Esc is pressed by reflex and would discard a short take; if the sheet disappears anyway, `QuickCapture` stops and saves.
 - While the microphone prompt is open the record control is dimmed, says so, and presses do nothing.
 - The live preview text under the controls is a draft in secondary style; it must never delay Stop.
 - When the speech model is not ready the sheet says so with "Open Settings" and still records.

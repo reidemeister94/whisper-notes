@@ -20,6 +20,10 @@ struct TranscriptionListView: View {
             NoteActions(ids: ids)
         }
         .onDeleteCommand { state.confirmDeleteNotes(state.selectedNoteIds) }
+        // Cmd+C with the list focused copies the selected notes' text; a focused field copies its own selection.
+        .onCopyCommand {
+            state.selectedNoteIds.isEmpty ? [] : [NSItemProvider(object: state.copiedText(of: state.selectedNoteIds) as NSString)]
+        }
         // Cmd+A with the list focused; a focused text field or the editor handles it first and selects its text.
         .onCommand(#selector(NSResponder.selectAll(_:))) { state.selectAllNotes() }
         .overlay {
@@ -95,8 +99,9 @@ struct TranscriptionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(transcription.title)
+                Text(transcription.title.isEmpty ? "Untitled" : transcription.title)
                     .font(.headline)
+                    .foregroundStyle(transcription.title.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 TranscriptionRowBadge(note: transcription)
