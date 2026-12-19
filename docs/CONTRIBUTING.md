@@ -27,7 +27,7 @@ Run the Swift tools through `make` or through `Tools/dev-env`, never bare. With 
 Tools/dev-env swift test --filter DatabaseTests
 ```
 
-To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your real data folders, described in the [README](../README.md#where-your-data-lives).
+To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your real data folders, described in the [README](../README.md#where-your-data-lives). To try it at scale without them, run `make library` (see [Profiling](#profiling)).
 
 ## Make targets
 
@@ -37,7 +37,9 @@ To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your 
 | `make build` | Debug build |
 | `make build-release` | Release build |
 | `make test` | Runs every Swift test; the benchmarks and the integration test skip themselves |
-| `make bench` | Runs the benchmarks on a release build |
+| `make bench` | Runs the benchmarks on a release build, one suite at a time |
+| `make library` | Opens the app on a generated library of `NOTES` notes (20,000 by default) in a temp folder |
+| `make profile` | Profiles the app on that library: an Instruments trace with Xcode, signpost durations and a sample without |
 | `make screenshots` | Renders the README images into `docs/images` |
 | `make diagrams` | Renders the changed diagrams in `docs/diagrams` to a light and a dark SVG each |
 | `make lint` | SwiftLint in strict mode on `Sources/` and `Tests/`, as CI does |
@@ -73,7 +75,21 @@ WHISPER_NOTES_COHERE_HOME="$TMPDIR/wn-backend" bash Sources/WhisperNotes/Resourc
 WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" Tools/dev-env swift test --filter TranscriptionEngineIntegrationTests
 ```
 
-The benchmarks run with `make bench`, on generated data in a temporary folder. On a MacBook Pro M4 Pro with 5,000 notes, loading every note takes 11 ms, updating one note and reloading takes 13 ms, a search takes 15 ms, and a keystroke in the editor renders in about 2 ms (medians, 2026-12-18). Other suites time the vocabulary and the live-preview segmenting. To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. Time each step with `Benchmark.measure` and print the rows with `Benchmark.report`. `Benchmarks/PersistenceBenchmarks.swift` is a short example.
+The benchmarks run with `make bench`, one suite at a time so that no suite times its work while another loads the machine. They work on a generated library in a temporary folder (`SyntheticLibrary`: 20 folders, 10 tags, notes of 100 to 900 characters and one in 50 of 20,000, the same data on every run) and drive the real window content off screen. Each row prints the median and the slowest sample, because a stutter is the slowest frame, not the typical one. On a MacBook Pro M4 Pro (2026-12-19), with 5,000 and 20,000 notes:
+
+| Workload | 5,000 notes | 20,000 notes |
+|---|---:|---:|
+| Launch to the first list (open, load, export check, recovery scan, first render) | 169 ms | 268 ms |
+| Save one note (the autosave) | 0.7 ms | 1.6 ms |
+| A search keystroke, with the list redrawn | 48 ms | 66 ms |
+| Favorites to All Notes, or clearing a search | 64 ms | 70 ms |
+| Select the next note | 19 ms | 26 ms |
+| Select all, then one note | 60 ms | 79 ms |
+| A keystroke in the editor | 2.5 ms | |
+
+The first search after launch also folds every note once: 38 ms at 5,000 notes, 154 ms at 20,000. Recording costs 6.5 ms of tap-thread work per minute of audio and 0.4 ms of main thread per level report (ten a second); importing a one-hour stereo AAC file takes 1.9 s and its compressed copy 1.8 s. Other suites time the search alone, the vocabulary, the word timings, the Markdown rebuild and each part of the recording path.
+
+To add a benchmark, write a `@Test` in a suite whose name ends in `Benchmarks` and that is marked `@Suite(.enabled(if: Benchmark.isEnabled), .serialized)`. `BenchLibrary(notes:)` gives a generated library with a backend that is never ready, so no benchmark starts a worker, and `BenchWindow` hosts the real views; call `render()` after each change, as the next run loop turn would. Time a single step with `Benchmark.measure`, a sequence such as keystrokes with `Benchmark.measureSteps`, and print the rows with `Benchmark.report`. `Benchmarks/SelectionBenchmarks.swift` is a short example. Claim a gain only against the same suite run on the code before the change, on the same machine: the numbers above move by 10 to 20% with what else the Mac is doing.
 
 `make screenshots` renders the README images from the real views, light and dark, on fictional notes in a temporary folder, with no screen-recording permission. Run it after a visible UI change and commit the PNGs; the suite is in `Screenshots/`.
 
@@ -112,6 +128,14 @@ WhisperNotes.app/Contents/MacOS/WhisperNotes --cohere-recording-smoke-test
 ```
 
 It prints `SMOKE_TEST_SUCCESS` and exits 0, or prints `SMOKE_TEST_FAILURE` with the reason and exits 1. `WHISPER_NOTES_SMOKE_TEST_PHRASE`, `WHISPER_NOTES_SMOKE_TEST_TITLE` and `WHISPER_NOTES_SMOKE_TEST_VOICE` change the phrase, the note title and the `say` voice.
+
+## Profiling
+
+The app marks its hot paths with signposts (`Signposts.interval`): `Reload`, `Finish launch`, `Filter notes`, `Save note`, `Save notes` and `List update`. They cost well under a microsecond when nothing records, so they stay in release builds, and you can add one around any code you want to see.
+
+Never profile on your own notes: `make library` builds the app and opens it on a generated library in `$TMPDIR/whisper-notes-library-<NOTES>`, created on the first run (20,000 notes take about a minute, then the audio copies encode in the background) and reused after that. Settings stay in memory and the worker log goes into that folder; the speech model is the one installed, so transcription works. `make library NOTES=5000` picks another size, `LIBRARY=<folder>` another place. The flag behind it is `WhisperNotes.app/Contents/MacOS/WhisperNotes --library <folder> --notes <count>`.
+
+`make profile` does the same under a profiler, until you quit the app. With Xcode it records an Instruments Time Profiler trace and opens it; the intervals are in the Points of Interest track. With only the Command Line Tools it prints each interval with its duration when the app quits, for example `Finish launch 8.4 ms`, and writes a call-tree sample of the first 20 s; the files are named in its last lines. To see where a slow action spends its time without Xcode, start it and run `sample WhisperNotes 5` in another terminal: the busiest functions are listed under "Sort by top of stack" at the end.
 
 ## Commits and CI
 
