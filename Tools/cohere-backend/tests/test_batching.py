@@ -91,10 +91,22 @@ class OrderedPieces(backend.BatchedTranscriber):
     def energies(self, waveform: list[int]):  # type: ignore[override]
         return lambda starts: [1.0] * len(starts)
 
-    def transcribe_pieces(self, pieces: list, prompt: list[int], budget: int) -> list[str]:
+    def transcribe_pieces(
+        self, pieces: list, prompt: list[int], budget: int, timestamps: bool = False
+    ) -> tuple[list[str], list]:
         self.batch_sizes.append(len(pieces))
         self.budgets.append(budget)
-        return [str(piece[0]) for piece in pieces]
+        rows = (
+            [backend.AlignmentRow("ctc", "boundary", len(p), p) for p in pieces]
+            if timestamps
+            else []
+        )
+        return [str(piece[0]) for piece in pieces], rows
+
+    def align(self, rows, offsets, texts, language):  # type: ignore[override]
+        # One word per piece, timed at the piece's start in the recording.
+        assert [row.samples[0] for row in rows] == [int(text) for text in texts]
+        return [(text, offset, offset + 1.0) for text, offset in zip(texts, offsets, strict=True)]
 
     @staticmethod
     def join(texts: list[str], language: str) -> str:
@@ -117,12 +129,13 @@ def test_texts_keep_the_order_of_the_pieces_across_batches(
     audio_of(list(range(300_000)))  # 300 s at 1 kHz: ten pieces of 30 s.
     transcriber = OrderedPieces()
     progress: list[tuple[int, int]] = []
-    text = transcriber.transcribe(
+    result = transcriber.transcribe(
         "a.wav", language="it", transcript_mode="clean", max_tokens=512,
         on_progress=lambda done, total: progress.append((done, total)),
     )  # fmt: skip
     starts = [a for a, _ in backend.chunk_bounds(300_000, 1000, lambda s: [1.0] * len(s))]
-    assert text == " ".join(map(str, starts))
+    assert result.text == " ".join(map(str, starts))
+    assert result.words is None
     assert transcriber.batch_sizes == [4, 4, 2]
     assert progress == [(4, 10), (8, 10), (10, 10)]
     # The budget leaves room for the prompt within the decoder's positions.
@@ -136,10 +149,34 @@ def test_a_single_piece_sends_no_progress_and_empty_audio_no_text(audio_of) -> N
         return OrderedPieces().transcribe(
             "a.wav", language="it", transcript_mode="clean", max_tokens=50,
             on_progress=lambda done, total: progress.append((done, total)),
-        )  # fmt: skip
+        ).text  # fmt: skip
 
     audio_of([7] * 20_000)
     assert run() == "7"
     audio_of([])
     assert run() == ""
     assert progress == []
+
+
+def test_timestamps_time_each_batch_at_its_place_in_the_recording(
+    audio_of, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backend, "BATCH_SIZE", 4)
+    audio_of(list(range(300_000)))
+    transcriber = OrderedPieces()
+    result = transcriber.transcribe(
+        "a.wav", language="it", transcript_mode="clean", max_tokens=512,
+        on_progress=lambda done, total: None, timestamps=True,
+    )  # fmt: skip
+    starts = [a for a, _ in backend.chunk_bounds(300_000, 1000, lambda s: [1.0] * len(s))]
+    assert result.text == " ".join(map(str, starts))
+    assert result.words == [(str(a), a / 1000, a / 1000 + 1.0) for a in starts]
+
+
+def test_timestamps_on_empty_audio_give_no_words(audio_of) -> None:
+    audio_of([])
+    result = OrderedPieces().transcribe(
+        "a.wav", language="it", transcript_mode="clean", max_tokens=50,
+        on_progress=lambda done, total: None, timestamps=True,
+    )  # fmt: skip
+    assert result.text == "" and result.words == []

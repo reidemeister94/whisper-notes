@@ -90,11 +90,23 @@ for path in sys.argv[1:]:
     batched = transcriber.transcribe(
         path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS,
         on_progress=lambda done, total: progress.append([done, total]),
+    ).text
+    timed = transcriber.transcribe(
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS,
+        on_progress=lambda done, total: None, timestamps=True,
     )
     upstream = transcriber.model.generate(
-        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS
-    ).text
-    print(json.dumps({"batched": batched, "upstream": upstream, "progress": progress}))
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS,
+        word_timestamps=True,
+    )
+    print(json.dumps({
+        "batched": batched, "upstream": upstream.text, "progress": progress,
+        "timed_text": timed.text, "words": backend.word_entries(timed.words),
+        "upstream_words": [
+            {"w": w["word"], "s": w["start"], "e": w["end"]}
+            for segment in upstream.segments for w in segment["words"]
+        ],
+    }))
 """
 
 
@@ -130,3 +142,15 @@ def test_batched_decoding_matches_upstream_text(fixtures: dict[str, Path], tmp_p
     assert total > 2
     assert long["progress"] == [[min(done, total), total] for done in range(2, total + 2, 2)]
     assert short["progress"] == [] and noise["batched"].strip() == ""
+    # Timestamps change no text; their words are the text's words, in order and in time.
+    for result in (long, short, noise):
+        assert result["timed_text"] == result["batched"]
+        assert [w["w"] for w in result["words"]] == result["batched"].split()
+        assert all(w["s"] < w["e"] for w in result["words"])
+        assert all(
+            a["s"] <= b["s"] for a, b in zip(result["words"], result["words"][1:], strict=False)
+        )
+    # One piece is aligned exactly as upstream aligns it.
+    assert [(w["w"], w["s"], w["e"]) for w in short["words"]] == [
+        (w["w"], round(w["s"], 3), round(w["e"], 3)) for w in short["upstream_words"]
+    ]

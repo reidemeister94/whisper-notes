@@ -17,6 +17,8 @@ import sys
 import time
 import traceback
 from collections.abc import Callable, Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, TextIO
@@ -35,11 +37,28 @@ BATCH_SIZE = 8
 Progress = Callable[[int, int], None]
 
 
+@dataclass
+class Transcript:
+    text: str
+    # (word, start s, end s) in audio order; None when timestamps were not asked for.
+    words: list[tuple[str, float, float]] | None = None
+
+
+@dataclass
+class AlignmentRow:
+    """One piece as the word aligner reads it: head logits, spectrogram frames, samples."""
+
+    ctc: Any
+    boundary: Any
+    frames: int
+    samples: Any
+
+
 class SpeechModel(Protocol):
     def transcribe(
         self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
-        on_progress: Progress,
-    ) -> str: ...  # fmt: skip
+        on_progress: Progress, timestamps: bool,
+    ) -> Transcript: ...  # fmt: skip
 
 
 Loader = Callable[[str, Callable[[], None]], SpeechModel]
@@ -79,15 +98,22 @@ def transcribe(
     language: str,
     verbatim: bool,
     on_progress: Progress = lambda done, total: None,
-) -> str:
-    text = model.transcribe(
+    timestamps: bool = False,
+) -> Transcript:
+    result = model.transcribe(
         str(audio),
         language=language,
         transcript_mode="verbatim" if verbatim else "clean",
         max_tokens=MAX_TOKENS,
         on_progress=on_progress,
+        timestamps=timestamps,
     )
-    return text.strip()
+    return Transcript(result.text.strip(), result.words)
+
+
+def word_entries(words: list[tuple[str, float, float]]) -> list[dict[str, Any]]:
+    """The protocol's compact form, in plain floats: the aligner mixes in numpy floats."""
+    return [{"w": w, "s": round(float(s), 3), "e": round(float(e), 3)} for w, s, e in words]
 
 
 def chunk_bounds(
@@ -122,34 +148,44 @@ class BatchedTranscriber:
     """Cohere Transcribe 2 with several pieces of one recording decoded together.
 
     It mirrors Model.generate of mlx-audio 0.6.12 (stt/models/cohere_asr_v2), the version
-    requirements.txt pins, without word timestamps: same pieces, prompt, token budget and
-    joining. Upstream decodes one piece at a time and reads every token back to the CPU; a
-    batch-1 step is bound by memory bandwidth, so BATCH_SIZE rows cost little more than one.
+    requirements.txt pins: same pieces, prompt, token budget, joining and word aligner.
+    Upstream decodes one piece at a time and reads every token back to the CPU; a batch-1
+    step is bound by memory bandwidth, so BATCH_SIZE rows cost little more than one.
     """
 
     def __init__(self, model: Any) -> None:
         self.model = model
+        self._aligner: Any = None
 
     def transcribe(
         self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
-        on_progress: Progress,
-    ) -> str:  # fmt: skip
+        on_progress: Progress, timestamps: bool = False,
+    ) -> Transcript:  # fmt: skip
         from mlx_audio.stt.utils import load_audio
 
         model = self.model
         waveform = load_audio(audio, sr=model.sample_rate)
         if len(waveform) == 0:
-            return ""
+            return Transcript("", [] if timestamps else None)
         prompt = model.prompt_tokens(language or "auto", transcript_mode)
         positions = model.config.decoder_config.get("max_position_embeddings", 4096)
         budget = min(max_tokens, positions - len(prompt))
         bounds = chunk_bounds(len(waveform), model.sample_rate, self.energies(waveform))
         texts: list[str] = []
-        for batch in batches(bounds, BATCH_SIZE):
-            texts += self.transcribe_pieces([waveform[a:b] for a, b in batch], prompt, budget)
-            if len(bounds) > 1:
-                on_progress(len(texts), len(bounds))
-        return self.join(texts, language)
+        aligned: list[Future[list[tuple[str, float, float]]]] = []
+        # The aligner runs on the CPU, so each batch is aligned while the GPU does the next.
+        with ThreadPoolExecutor(1) as aligner:
+            for batch in batches(bounds, BATCH_SIZE):
+                pieces = [waveform[a:b] for a, b in batch]
+                batch_texts, rows = self.transcribe_pieces(pieces, prompt, budget, timestamps)
+                texts += batch_texts
+                if timestamps:
+                    offsets = [a / model.sample_rate for a, _ in batch]
+                    aligned.append(aligner.submit(self.align, rows, offsets, batch_texts, language))
+                if len(bounds) > 1:
+                    on_progress(len(texts), len(bounds))
+            words = [word for batch in aligned for word in batch.result()] if timestamps else None
+        return Transcript(self.join(texts, language), words)
 
     @staticmethod
     def energies(waveform: Any) -> Callable[[list[int]], list[float]]:
@@ -163,14 +199,87 @@ class BatchedTranscriber:
 
         return levels
 
-    def transcribe_pieces(self, pieces: list[Any], prompt: list[int], budget: int) -> list[str]:
+    def transcribe_pieces(
+        self, pieces: list[Any], prompt: list[int], budget: int, timestamps: bool = False
+    ) -> tuple[list[str], list[AlignmentRow]]:
+        """Each piece's text and, with timestamps, what the aligner needs of it.
+
+        Capturing the two encoder layers the heads read changes nothing in the encoder's
+        output, so the text is the same with and without timestamps.
+        """
         model = self.model
         features, lengths = model._frontend(pieces)
         dtype = model.model["encoder"].subsampler.layers[0].weight.dtype
-        encoded, valid, _ = model.encode(features.astype(dtype), lengths)
+        features = features.astype(dtype)
+        encoded, valid, states = model.encode(features, lengths, timestamps=timestamps)
         memory = model.model["decoder"].proj(encoded)
         rows = self.decode(memory, valid, prompt, budget)
-        return [model._tokenizer.decode(row, skip_special_tokens=True).strip() for row in rows]
+        texts = [model._tokenizer.decode(row, skip_special_tokens=True).strip() for row in rows]
+        rows = []
+        if timestamps:
+            import mlx.core as mx
+            import numpy as np
+
+            # MLX work stays on this thread; the aligner's thread gets numpy arrays only.
+            for row, length in enumerate(lengths.tolist()):
+                row_states = {layer: state[row : row + 1] for layer, state in states.items()}
+                ctc, boundary = model._alignment_logits(row_states, features[row : row + 1], length)
+                rows.append(AlignmentRow(ctc, boundary, length, np.asarray(pieces[row])))
+            # The heads' buffers, 26 MB a piece, otherwise stay in MLX's cache: 1.9 GB more on
+            # 13 minutes.
+            mx.clear_cache()
+        return texts, rows
+
+    def align(
+        self, rows: list[AlignmentRow], offsets: list[float], texts: list[str], language: str
+    ) -> list[tuple[str, float, float]]:
+        """Times the words of one batch of pieces, as upstream times all pieces of a recording.
+
+        One batch at a time bounds the logits held in memory to BATCH_SIZE pieces (about
+        210 MB); upstream does the same per piece above 4 GB. Words the aligner cannot place
+        are left out.
+        """
+        from mlx_audio.stt.models.cohere_asr_v2.alignment import (
+            QUIET_EDGE_MIN_DURATION,
+            _detect_quiet_spans,
+            _frame_rms,
+        )
+
+        rate = self.model.sample_rate
+        chunks = []
+        for row, offset, text in zip(rows, offsets, texts, strict=True):
+            chunks.append({
+                "ctc": row.ctc, "boundary": row.boundary, "length": row.frames, "offset": offset,
+                "text": text, "silence_spans": _detect_quiet_spans(row.samples, rate),
+                "edge_silence_spans": _detect_quiet_spans(
+                    row.samples, rate, min_duration=QUIET_EDGE_MIN_DURATION
+                ),
+                "frame_rms": _frame_rms(row.samples, rate),
+            })  # fmt: skip
+        timed, missed, error = self.aligner().align_across(None, language, chunks)
+        if missed or error:
+            print(f"Word timestamps: {len(missed)} words not placed ({error})", file=sys.stderr)
+        return [(word, float(start), float(end)) for word, start, end in timed]
+
+    def aligner(self) -> Any:
+        """Upstream's aligner with the checkpoint's settings, built once."""
+        if self._aligner is None:
+            from mlx_audio.stt.models.cohere_asr_v2.alignment import ReferenceAligner
+
+            model, c = self.model, self.model.config
+            if c.word_timestamp_layer is None or c.word_boundary_layer is None:
+                raise RequestError("This speech model has no word timestamp heads")
+            frontend = model._frontend.config
+            self._aligner = ReferenceAligner(
+                model._tokenizer,
+                window=c.word_boundary_window_frames,
+                penalty=c.word_boundary_penalty,
+                min_duration=c.word_boundary_min_duration_frames,
+                subsampling_factor=c.encoder_config["subsampling_factor"],
+                alignment_tokenizer=model._alignment_tokenizer,
+                hop_duration=frontend.hop_length / frontend.sample_rate,
+            )
+        return self._aligner
 
     def decode(self, memory: Any, valid: Any, prompt: list[int], budget: int) -> list[list[int]]:
         """Greedy decoding of every row in step until all rows have ended.
@@ -238,6 +347,7 @@ class Worker:
             audio = Path(field(request, "audio", str))
             language = field(request, "language", str, "it")
             verbatim = field(request, "verbatim", bool, False)
+            timestamps = field(request, "timestamps", bool, False)
             if not audio.is_file():
                 raise RequestError(f"Audio file not found: {audio}")
             model = self.ensure_model(request_id)
@@ -245,10 +355,13 @@ class Worker:
             def progress(done: int, total: int) -> None:
                 self.emit({"id": request_id, "event": "progress", "done": done, "total": total})
 
-            text = transcribe(
-                model, audio, language=language, verbatim=verbatim, on_progress=progress
-            )
-            return {"text": text}
+            result = transcribe(
+                model, audio, language=language, verbatim=verbatim, on_progress=progress,
+                timestamps=timestamps,
+            )  # fmt: skip
+            if result.words is None:
+                return {"text": result.text}
+            return {"text": result.text, "words": word_entries(result.words)}
         raise RequestError(f"Unknown op: {op!r}")
 
     def handle(self, line: str) -> dict[str, Any]:
@@ -329,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         model = load_model(args.model, lambda: None)
-        text = transcribe(model, args.audio, language=args.language, verbatim=args.verbatim)
+        text = transcribe(model, args.audio, language=args.language, verbatim=args.verbatim).text
     except Exception as exc:
         traceback.print_exc(file=sys.stderr)
         print(describe(exc), file=sys.stderr)
