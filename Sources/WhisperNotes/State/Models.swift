@@ -12,11 +12,16 @@ public struct Transcription: Identifiable, Hashable {
     public var createdAt: Date
     public var updatedAt: Date
     public var tags: [Tag]
+    /// The language the note was recorded or last transcribed in; nil for a typed note or one from before it was kept.
+    public var language: String?
+    /// The title is the app's, not the user's: a dated one until the text arrives, then its first words.
+    public var hasAutomaticTitle: Bool
 
     public init(
         id: UUID, title: String, content: String, folderId: UUID?,
         isFavorite: Bool, duration: TimeInterval, audioFilename: String?,
-        createdAt: Date, updatedAt: Date, tags: [Tag]
+        createdAt: Date, updatedAt: Date, tags: [Tag],
+        language: String? = nil, hasAutomaticTitle: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -28,6 +33,8 @@ public struct Transcription: Identifiable, Hashable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.tags = tags
+        self.language = language
+        self.hasAutomaticTitle = hasAutomaticTitle
     }
 }
 

@@ -167,6 +167,28 @@ final class DatabaseTests {
         #expect(fetched[0].isFavorite)
     }
 
+    @Test func aNoteKeepsItsLanguageAndWhetherItsTitleIsAutomatic() throws {
+        var t = makeTranscription(title: "Recording 2026-12-18 15:30")
+        t.language = "en"
+        t.hasAutomaticTitle = true
+        try db.insertTranscription(t)
+        #expect(db.fetchTranscriptions().first?.language == "en")
+        #expect(db.fetchTranscriptions().first?.hasAutomaticTitle == true)
+
+        t.language = "fr"
+        t.hasAutomaticTitle = false
+        try db.updateTranscription(t)
+
+        #expect(db.fetchTranscriptions().first?.language == "fr")
+        #expect(db.fetchTranscriptions().first?.hasAutomaticTitle == false)
+    }
+
+    @Test func aNoteWithoutALanguageReadsAsNone() throws {
+        try db.insertTranscription(makeTranscription(title: "Typed"))
+        #expect(db.fetchTranscriptions().first?.language == nil)
+        #expect(db.fetchTranscriptions().first?.hasAutomaticTitle == false)
+    }
+
     @Test func deleteTranscription() throws {
         let t = makeTranscription()
         try db.insertTranscription(t)
@@ -359,6 +381,26 @@ final class DatabaseTests {
         #expect(notes[0].createdAt == Date(timeIntervalSince1970: 1_796_119_200))
         #expect(notes[0].tags.map(\.name) == ["Work"])
         #expect(upgraded.fetchFolders().map(\.transcriptionCount) == [1])
+    }
+
+    /// Only notes still waiting for their first text can get a title from it, so only those are marked: a dated or
+    /// recovered title on a note with audio and no text. A typed title and a transcribed note stay as they are.
+    @Test func upgradingMarksTheDatedTitlesOfNotesStillWaitingForText() throws {
+        let path = temp.path("legacy.db")
+        try makeLegacyDatabase(at: path)
+        try executeRawSQL(at: path, """
+        INSERT INTO transcriptions (id, title, content, audio_filename, created_at, updated_at) VALUES
+            ('n1', 'Recording 2026-12-18 15:30', '', 'a.wav', 'd', 'd'),
+            ('n2', 'Recovered recording 18 Dec 2026 at 15:31', '', 'b.wav', 'd', 'd'),
+            ('n3', 'Recording 2026-12-18 15:32', 'Già trascritta', 'c.wav', 'd', 'd'),
+            ('n4', 'Recording of the board', '', 'd.wav', 'd', 'd');
+        """)
+
+        let notes = Database(path: path).fetchTranscriptions()
+
+        let automatic = Set(notes.filter(\.hasAutomaticTitle).map(\.title))
+        #expect(automatic == ["Recording 2026-12-18 15:30", "Recovered recording 18 Dec 2026 at 15:31"])
+        #expect(notes.allSatisfy { $0.language == nil })
     }
 
     @Test func reopeningAMigratedDatabaseChangesNothing() throws {

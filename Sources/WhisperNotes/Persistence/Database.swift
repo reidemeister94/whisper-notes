@@ -97,6 +97,15 @@ public final class Database {
             written TEXT NOT NULL
         );
         """,
+        // Notes still waiting for their first text keep the dated or recovered title the app gave them.
+        """
+        ALTER TABLE transcriptions ADD COLUMN language TEXT;
+        ALTER TABLE transcriptions ADD COLUMN automatic_title INTEGER NOT NULL DEFAULT 0;
+        UPDATE transcriptions SET automatic_title = 1
+        WHERE content = '' AND audio_filename IS NOT NULL
+          AND (title GLOB 'Recording [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]'
+               OR title GLOB 'Recovered recording *');
+        """,
     ]
 
     var schemaVersion: Int {
@@ -120,12 +129,14 @@ public final class Database {
 
     // MARK: - Helpers
 
-    private func execute(_ sql: String) throws {
+    // Internal, not private, so each table's extension can live in its own file (`Database+Vocabulary.swift`).
+
+    func execute(_ sql: String) throws {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw DatabaseError(db) }
     }
 
     /// Runs one write statement; `bindings` sets its parameters.
-    private func run(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) throws {
+    func run(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) throws {
         guard let stmt = prepare(sql) else { throw DatabaseError(db) }
         defer { sqlite3_finalize(stmt) }
         bindings(stmt)
@@ -133,7 +144,7 @@ public final class Database {
     }
 
     /// Runs `body` atomically: any thrown error rolls back every statement it ran.
-    private func transaction(_ body: () throws -> Void) throws {
+    func transaction(_ body: () throws -> Void) throws {
         try execute("BEGIN IMMEDIATE")
         do {
             try body()
@@ -144,7 +155,7 @@ public final class Database {
         }
     }
 
-    private func prepare(_ sql: String) -> OpaquePointer? {
+    func prepare(_ sql: String) -> OpaquePointer? {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             let err = String(cString: sqlite3_errmsg(db))
@@ -154,7 +165,7 @@ public final class Database {
         return stmt
     }
 
-    private func bind(_ stmt: OpaquePointer?, index: Int32, value: String?) {
+    func bind(_ stmt: OpaquePointer?, index: Int32, value: String?) {
         if let v = value {
             sqlite3_bind_text(stmt, index, (v as NSString).utf8String, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
         } else {
@@ -162,15 +173,15 @@ public final class Database {
         }
     }
 
-    private func bindDouble(_ stmt: OpaquePointer?, index: Int32, value: Double) {
+    func bindDouble(_ stmt: OpaquePointer?, index: Int32, value: Double) {
         sqlite3_bind_double(stmt, index, value)
     }
 
-    private func bindInt(_ stmt: OpaquePointer?, index: Int32, value: Int) {
+    func bindInt(_ stmt: OpaquePointer?, index: Int32, value: Int) {
         sqlite3_bind_int(stmt, index, Int32(value))
     }
 
-    private func column(_ stmt: OpaquePointer?, index: Int32) -> String? {
+    func column(_ stmt: OpaquePointer?, index: Int32) -> String? {
         guard let cStr = sqlite3_column_text(stmt, index) else { return nil }
         return String(cString: cStr)
     }
@@ -179,11 +190,11 @@ public final class Database {
     /// that parser took nearly all of a 5,000-note fetch (see `make bench`).
     private static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    private func dateStr(_ date: Date) -> String {
+    func dateStr(_ date: Date) -> String {
         Self.iso.format(date)
     }
 
-    private func parseDate(_ s: String?) -> Date {
+    func parseDate(_ s: String?) -> Date {
         s.flatMap { try? Self.iso.parse($0) } ?? Date()
     }
 
@@ -306,7 +317,8 @@ public final class Database {
         let tagMap = fetchAllTranscriptionTags()
 
         let sql = """
-        SELECT id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at
+        SELECT id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at,
+               language, automatic_title
         FROM transcriptions ORDER BY created_at DESC
         """
         guard let stmt = prepare(sql) else { return [] }
@@ -324,7 +336,9 @@ public final class Database {
                 audioFilename: column(stmt, index: 6),
                 createdAt: parseDate(column(stmt, index: 7)),
                 updatedAt: parseDate(column(stmt, index: 8)),
-                tags: tagMap[tid] ?? []
+                tags: tagMap[tid] ?? [],
+                language: column(stmt, index: 9),
+                hasAutomaticTitle: sqlite3_column_int(stmt, 10) != 0
             ))
         }
         return result
@@ -333,8 +347,9 @@ public final class Database {
     func insertTranscription(_ t: Transcription) throws {
         try transaction {
             let sql = """
-            INSERT INTO transcriptions (id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO transcriptions (id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at,
+                                        language, automatic_title)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             try run(sql) { stmt in
                 bind(stmt, index: 1, value: t.id.uuidString)
@@ -346,6 +361,8 @@ public final class Database {
                 bind(stmt, index: 7, value: t.audioFilename)
                 bind(stmt, index: 8, value: dateStr(t.createdAt))
                 bind(stmt, index: 9, value: dateStr(t.updatedAt))
+                bind(stmt, index: 10, value: t.language)
+                bindInt(stmt, index: 11, value: t.hasAutomaticTitle ? 1 : 0)
             }
             try syncTags(transcriptionId: t.id, tags: t.tags)
         }
@@ -366,7 +383,8 @@ public final class Database {
 
     private func writeUpdate(_ t: Transcription) throws {
         let sql = """
-        UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?
+        UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?,
+                                  language=?, automatic_title=?
         WHERE id=?
         """
         try run(sql) { stmt in
@@ -377,7 +395,9 @@ public final class Database {
             bindDouble(stmt, index: 5, value: t.duration)
             bind(stmt, index: 6, value: t.audioFilename)
             bind(stmt, index: 7, value: dateStr(t.updatedAt))
-            bind(stmt, index: 8, value: t.id.uuidString)
+            bind(stmt, index: 8, value: t.language)
+            bindInt(stmt, index: 9, value: t.hasAutomaticTitle ? 1 : 0)
+            bind(stmt, index: 10, value: t.id.uuidString)
         }
         try syncTags(transcriptionId: t.id, tags: t.tags)
     }
@@ -419,7 +439,7 @@ public final class Database {
         return files.filter { !$0.hasPrefix(".") && !referenced.contains($0) }.sorted()
     }
 
-    private func strings(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) -> [String] {
+    func strings(_ sql: String, _ bindings: (OpaquePointer?) -> Void = { _ in }) -> [String] {
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         bindings(stmt)
@@ -440,46 +460,6 @@ public final class Database {
                 bind(stmt, index: 1, value: transcriptionId.uuidString)
                 bind(stmt, index: 2, value: tag.id.uuidString)
             }
-        }
-    }
-}
-
-// MARK: - Vocabulary
-
-extension Database {
-    func fetchVocabulary() -> [VocabularyEntry] {
-        guard let stmt = prepare("SELECT id, heard, written FROM vocabulary ORDER BY heard COLLATE NOCASE") else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        var result: [VocabularyEntry] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            result.append(VocabularyEntry(
-                id: UUID(uuidString: column(stmt, index: 0) ?? "") ?? UUID(),
-                heard: column(stmt, index: 1) ?? "",
-                written: column(stmt, index: 2) ?? ""
-            ))
-        }
-        return result
-    }
-
-    func insertVocabularyEntry(_ entry: VocabularyEntry) throws {
-        try run("INSERT INTO vocabulary (id, heard, written) VALUES (?, ?, ?)") { stmt in
-            bind(stmt, index: 1, value: entry.id.uuidString)
-            bind(stmt, index: 2, value: entry.heard)
-            bind(stmt, index: 3, value: entry.written)
-        }
-    }
-
-    func updateVocabularyEntry(_ entry: VocabularyEntry) throws {
-        try run("UPDATE vocabulary SET heard = ?, written = ? WHERE id = ?") { stmt in
-            bind(stmt, index: 1, value: entry.heard)
-            bind(stmt, index: 2, value: entry.written)
-            bind(stmt, index: 3, value: entry.id.uuidString)
-        }
-    }
-
-    func deleteVocabularyEntry(_ id: UUID) throws {
-        try run("DELETE FROM vocabulary WHERE id = ?") { stmt in
-            bind(stmt, index: 1, value: id.uuidString)
         }
     }
 }
