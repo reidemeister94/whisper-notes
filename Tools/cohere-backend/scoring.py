@@ -6,7 +6,7 @@ Both texts go through the same normalization before they are compared:
 - Apostrophes split words: "l'auto" becomes "l auto", "po'" becomes "po".
 - Punctuation and symbols separate words: "tie-break" becomes "tie break", "M16" "m 16".
 - A dot or no-break space between digit groups of three is a thousands separator: "10.000"
-  becomes "10000". A decimal comma stays: "3,5" is one word.
+  becomes "10000". A decimal comma stays: "3,5" is one word. Leading zeros go: "06" is "6".
 - A number written as one word becomes digits: "sessanta" is "60", "duemiladiciassette" is
   "2017". "un", "uno" and "una" alone stay words, because they are mostly articles.
   Larger units stay words: "due milioni" becomes "2 milioni".
@@ -74,6 +74,8 @@ def number_value(word: str) -> int | None:
 
 
 def normalize_word(word: str) -> str:
+    if word.isdigit():
+        return str(int(word))
     value = None if word in ARTICLES else number_value(word)
     return word if value is None else str(value)
 

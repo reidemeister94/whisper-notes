@@ -23,6 +23,7 @@ def test_words_ignore_case_and_punctuation_and_split_elisions() -> None:
         ("10\u00a0000 abitanti", "10000 abitanti"),
         ("il 3,5% dei voti, poi 60, poi", "il 3,5 per 100 dei voti poi 60 poi"),
         ("nel 2017 100 persone", "nel 2017 100 persone"),
+        ("il 06/07 alle 0:30", "il 6 7 alle 0 30"),
         ("sessanta anni, ventitré, trentotto", "60 anni 23 38"),
         ("duemiladiciassette e millenovecentosessantasei", "2017 e 1966"),
         ("diecimila, centomila, duecentocinquanta", "10000 100000 250"),
