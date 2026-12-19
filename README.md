@@ -32,6 +32,13 @@ At first launch, pick your main language. Then open Settings with ⌘, and click
 
 ## How it works
 
+The app records on your Mac, transcribes on your Mac and writes plain files you own.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/how-it-works-dark.svg">
+  <img src="docs/diagrams/how-it-works-light.svg" alt="You speak to WhisperNotes; it records 16 kHz audio and saves the note, Cohere Transcribe 2 turns the recording into text on your Mac, the notes database keeps it, and the notes folder gets one folder per note with Markdown and an .m4a copy of the audio" width="720">
+</picture>
+
 1. Click Record under the note list, press ⌘N, or press Control+Shift+Space in any app, and speak. A draft of the text appears after each pause.
 
    <picture>

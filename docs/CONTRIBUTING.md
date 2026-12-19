@@ -39,6 +39,7 @@ To try the app, run `make app-bundle` and open `WhisperNotes.app`. It uses your 
 | `make test` | Runs every Swift test; the benchmarks and the integration test skip themselves |
 | `make bench` | Runs the benchmarks on a release build |
 | `make screenshots` | Renders the README images into `docs/images` |
+| `make diagrams` | Renders the changed diagrams in `docs/diagrams` to a light and a dark SVG each |
 | `make lint` | SwiftLint in strict mode on `Sources/` and `Tests/`, as CI does |
 | `make lint-fix` | SwiftLint with automatic fixes |
 | `make format` | SwiftFormat on `Sources/` and `Tests/` |
@@ -102,9 +103,9 @@ It prints `SMOKE_TEST_SUCCESS` and exits 0, or prints `SMOKE_TEST_FAILURE` with 
 
 ## Commits and CI
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: keep the draft when a transcription arrives`. The commitizen commit-msg hook rejects any other form. The pre-commit hooks then trim trailing whitespace, fix file endings, check YAML and merge markers, run SwiftLint in strict mode and run SwiftFormat. Run `make format` before you commit: the SwiftFormat hook fails a commit when it has to reformat a file. Never skip the hooks with `--no-verify`.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: keep the draft when a transcription arrives`. The commitizen commit-msg hook rejects any other form. The pre-commit hooks then trim trailing whitespace, fix file endings, check YAML and merge markers, run SwiftLint in strict mode, run SwiftFormat, and check that the diagrams match their sources. Run `make format` before you commit: the SwiftFormat hook fails a commit when it has to reformat a file. Never skip the hooks with `--no-verify`.
 
-CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull request to `main`. It runs `make lint`, `make build` and `make test`, so a change that passes those three locally passes CI. Please follow the [code of conduct](../.github/CODE_OF_CONDUCT.md).
+CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull request to `main`. It checks the diagrams and runs `make lint`, `make build` and `make test`, so a change that passes the hooks and those three locally passes CI. Please follow the [code of conduct](../.github/CODE_OF_CONDUCT.md).
 
 ## Where new code goes
 
@@ -116,7 +117,7 @@ CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull reque
 | Recording, conversion or playback | `Sources/WhisperNotes/Audio` |
 | Worker, engine or preview logic | `Sources/WhisperNotes/Transcription` |
 | A test | The folder of `Tests/WhisperNotesTests` that matches the source folder; shared fakes in `Support` |
-| A menu command or shortcut | `Sources/WhisperNotesApp/WhisperNotesApp.swift`, calling a method on `AppState` |
+| A menu command or shortcut | `Sources/WhisperNotes/Views/AppCommands.swift`, calling a method on `AppState` |
 | Backend Python | `Sources/WhisperNotes/Resources/CohereBackend`, with its tests in `Tools/cohere-backend/tests` |
 | App bundle metadata | `Packaging/Info.plist` |
 | The reason behind a decision | A chronicle in `docs/chronicles`, listed in [ATLAS.md](ATLAS.md) |
@@ -159,3 +160,14 @@ The backend dependencies live in `Sources/WhisperNotes/Resources/CohereBackend`.
 4. Commit both files. The app compares the hash of the bundled `requirements.txt` with the stamp in each user's venv. After the update, every user sees "The transcription backend is out of date. Run Setup in Settings." until they run setup again.
 
 To change the model itself, change `DEFAULT_MODEL_ID` in `cohere_transcribe.py` and update the model facts in the README and the backend README.
+
+## How to change a diagram
+
+The diagrams in [ARCHITECTURE.md](ARCHITECTURE.md) and the README are [PlantUML](https://plantuml.com) sources in `docs/diagrams`. The C4 views use the [C4-PlantUML](https://github.com/plantuml-stdlib/C4-PlantUML) library that ships inside PlantUML. Two shared files set the look: `theme.iuml` holds the colors and fonts of every diagram, and `c4.iuml` applies them to the C4 views. Each `.puml` file becomes two SVGs next to it, `<name>-light.svg` and `<name>-dark.svg`, and the Markdown shows the one that matches the reader's GitHub theme through a `<picture>` element.
+
+1. Install PlantUML once: `brew install plantuml`. It brings Java and Graphviz. You need it only to render diagrams.
+2. Edit the `.puml` file. Keep the C4 levels: a person, our system, a container for a process or a store, a component for a part of the app, and an external element for anything outside WhisperNotes. Check each box and arrow against the code.
+3. Run `make diagrams`. It renders only the diagrams whose sources changed, in about 3 s; `Tools/diagrams --all` renders every one.
+4. Look at both SVGs, then commit the sources and the SVGs together.
+
+Each SVG ends with a comment that holds the SHA-256 of its sources, the `.puml` file and the shared `.iuml` files. `Tools/diagrams --check` compares those hashes without running PlantUML, so the pre-commit hook and CI catch an SVG that is older than its source on any Mac. Two PlantUML quirks to know: a straight single quote starts a comment, so write labels without apostrophes at the start of a word, and write a tilde as `<U+007E>`.

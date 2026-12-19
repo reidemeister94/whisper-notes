@@ -10,19 +10,19 @@ participant "TranscriptionEngine" as Engine <<component>>
 participant "Transcription\nworker" as Worker
 
 User -> Start: Record or Command-N,\nor Control-Shift-Space in any app
-Start -> Capture: toggle()
-Capture -> State: recordingSheetOpened()
-State -> Engine: prepare(): load the model while you speak
-Capture -> Rec: startRecording(), with a start sound
+Start -> Capture: start or stop the take
+Capture -> State: a take starts
+State -> Engine: load the model while you speak
+Capture -> Rec: start, with a start sound
 note over Rec: writes a new WAV in the\nAudio folder as it records
 User -> Start: Stop, or the shortcut again
-Start -> Capture: toggle()
-Capture -> Rec: stopRecording()
-Rec --> Capture: Recording(url, duration)
-Capture -> State: saveRecording(title, folder, language)
+Start -> Capture: start or stop the take
+Capture -> Rec: stop, with a stop sound
+Rec --> Capture: the WAV and its length
+Capture -> State: save the take with its title,\nfolder and language
 note over State: the sheet closes
 State -> Store: insert the note with empty text,\nwrite its folder, encode the .m4a in the background
-State -> Engine: transcribe(audio, language, verbatim)
+State -> Engine: transcribe the WAV in the language\nand transcript style of the take
 Engine -> Worker: {"op":"transcribe", ...}
 Worker --> Engine: {"ok":true, "text":"..."}
 Engine --> State: text

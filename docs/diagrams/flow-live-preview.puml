@@ -17,5 +17,5 @@ Preview -> Engine: the segment as a temporary WAV
 Engine --> Preview: text, with the vocabulary applied
 Preview --> Sheet: the draft grows
 == Stop ==
-Capture -> Preview: stop(): unsent segments are dropped,\nthe answer in flight is ignored
+Capture -> Preview: stop: unsent segments are dropped,\nthe answer in flight is ignored
 @enduml
