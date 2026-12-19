@@ -11,11 +11,6 @@ enum SpeechModel {
     // swiftlint:disable:next force_unwrapping
     static let pageURL = URL(string: "https://huggingface.co/\(id)")!
 
-    /// The languages the model transcribes, without the app's "auto" entry.
-    static var languages: [SupportedLanguage] {
-        SupportedLanguage.all.filter { $0.code != "auto" }
-    }
-
     /// Where huggingface_hub keeps the model, by its own lookup order. The worker inherits the app's environment.
     static func cacheDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,

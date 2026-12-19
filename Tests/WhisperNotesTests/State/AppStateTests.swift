@@ -241,8 +241,8 @@ final class AppStateTests {
 
     // MARK: - Language
 
-    @Test func defaultLanguageIsAuto() {
-        #expect(appState.language == "auto")
+    @Test func defaultLanguageIsItalian() {
+        #expect(appState.language == "it")
     }
 
     @Test func languageCanBeChanged() {

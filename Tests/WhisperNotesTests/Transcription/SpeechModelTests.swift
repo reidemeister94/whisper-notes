@@ -72,11 +72,6 @@ struct SpeechModelTests {
         #expect(text.contains("DEFAULT_MODEL_ID = \"\(SpeechModel.id)\""))
     }
 
-    @Test func theModelSpeaksTheFourteenSupportedLanguages() {
-        #expect(SpeechModel.languages.count == 14)
-        #expect(!SpeechModel.languages.contains { $0.code == "auto" })
-    }
-
     @Test func theCacheFollowsHuggingFaceLookupOrder() {
         let home = URL(fileURLWithPath: "/Users/me")
         let folder = "models--CohereLabs--cohere-transcribe-2.0"

@@ -55,27 +55,25 @@ struct TranscriptionStatusBanner: View {
                 )
             }
         case let .failed(message):
-            row {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                Text(message).textSelection(.enabled)
-                Spacer()
-                // A model that is not ready is fixed in Settings; retrying first would fail the same way.
-                if state.backendStatus.isReady {
-                    transcribeButton("Retry…")
-                } else {
-                    OpenSettingsButton()
-                }
-            }
-        case nil where note.content.isEmpty && note.audioFilename != nil:
+            failureRow(message)
+        // After a relaunch the stored answer still says why the note has no text, so it never reads as waiting.
+        case nil where note.hasNoSpeech:
+            failureRow(AppState.noSpeechMessage)
+        case nil where note.isWaitingForText:
             row {
                 Image(systemName: "waveform")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Not transcribed yet.")
-                Spacer()
-                transcribeButton("Transcribe…")
+                // The install transcribes every waiting note by itself, so the one step left is in Settings.
+                if state.backendStatus.isReady {
+                    Text("Not transcribed yet.")
+                    Spacer()
+                    transcribeButton("Transcribe…")
+                } else {
+                    Text("Transcribed once the speech model is ready.")
+                    Spacer()
+                    OpenSettingsButton()
+                }
             }
         case nil:
             EmptyView()
@@ -95,6 +93,22 @@ struct TranscriptionStatusBanner: View {
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
+        }
+    }
+
+    private func failureRow(_ message: String) -> some View {
+        row {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(message).textSelection(.enabled)
+            Spacer()
+            // A model that is not ready is fixed in Settings; retrying first would fail the same way.
+            if state.backendStatus.isReady {
+                transcribeButton("Retry…")
+            } else {
+                OpenSettingsButton()
+            }
         }
     }
 
@@ -121,7 +135,9 @@ struct TranscriptionRowBadge: View {
                 .help(TranscriptionStatusBanner.transcribingText(progress))
         case let .failed(message):
             badge(help: message)
-        case nil where note.content.isEmpty && note.audioFilename != nil:
+        case nil where note.hasNoSpeech:
+            badge(help: AppState.noSpeechMessage)
+        case nil where note.isWaitingForText:
             badge(help: "Not transcribed yet")
         case nil:
             EmptyView()
@@ -156,7 +172,7 @@ struct TranscribeSheet: View {
                 .font(.headline)
             Picker("Language", selection: $language) {
                 ForEach(SupportedLanguage.all) { lang in
-                    Text("\(lang.name) (\(lang.code))").tag(lang.code)
+                    Text(lang.name).tag(lang.code)
                 }
             }
             Text("Transcript style: \(state.transcriptStyle.label). Change it in Settings.")
@@ -180,6 +196,6 @@ struct TranscribeSheet: View {
         }
         .padding(20)
         .frame(width: 380)
-        .onAppear { language = state.language }
+        .onAppear { language = state.transcriptionLanguage(of: note) }
     }
 }

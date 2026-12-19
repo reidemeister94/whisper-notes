@@ -149,17 +149,10 @@ private struct TakeOptionsForm: View {
 
     // swiftlint:disable:next force_unwrapping
     private let newFolderSentinel = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
-    private let defaultLanguageSentinel = ""
-
-    /// "auto" is Italian for the model, so the default reads as the language it really is.
-    private var defaultLanguageName: String {
-        let code = CohereBackend.backendLanguage(state.language)
-        return SupportedLanguage.named(code)?.name ?? code
-    }
 
     var body: some View {
         Form {
-            TextField("Title", text: $options.title)
+            TextField("Title", text: $options.title, prompt: Text("Title from the first words"))
             if let name = options.newFolderName {
                 HStack {
                     TextField("New folder", text: Binding(get: { name }, set: { options.newFolderName = $0 }))
@@ -186,13 +179,12 @@ private struct TakeOptionsForm: View {
                     }
                 }
             }
+            // Starts on the app's language, so the sheet lists the same plain choices as Settings.
             Picker("Language", selection: Binding(
-                get: { options.language ?? defaultLanguageSentinel },
-                set: { options.language = $0 == defaultLanguageSentinel ? nil : $0 }
+                get: { options.language ?? state.language },
+                set: { options.language = $0 }
             )) {
-                Text("Default (\(defaultLanguageName))").tag(defaultLanguageSentinel)
-                Divider()
-                ForEach(SpeechModel.languages) { lang in
+                ForEach(SupportedLanguage.all) { lang in
                     Text(lang.name).tag(lang.code)
                 }
             }

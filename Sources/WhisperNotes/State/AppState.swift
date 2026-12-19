@@ -109,7 +109,7 @@ public final class AppState: ObservableObject {
     public init() {
         let defaults = UserDefaults.standard
         self.defaults = defaults
-        language = defaults.string(forKey: "language") ?? "auto"
+        language = SupportedLanguage.stored(defaults.string(forKey: "language"))
         hasCompletedSetup = defaults.bool(forKey: "hasCompletedSetup")
 
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -122,15 +122,13 @@ public final class AppState: ObservableObject {
         backendStatus = backend.status()
         engine = TranscriptionEngine(launcher: backend.makeLauncher())
 
-        // A language saved for a removed engine may be one that Cohere does not support.
-        migrateLanguageIfNeeded()
-
         reload()
         prepareNotesFolder()
         observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
         recoverInterruptedRecordings()
+        resumeTranscriptions()
     }
 
     init(
@@ -145,7 +143,7 @@ public final class AppState: ObservableObject {
         self.db = db
         self.notesFolder = notesFolder
         notesPath = notesFolder.baseURL.path
-        language = "auto"
+        language = SupportedLanguage.defaultCode
         self.hasCompletedSetup = hasCompletedSetup
         transcriptStyle = .clean
         self.backend = backend
@@ -179,6 +177,9 @@ public final class AppState: ObservableObject {
         autosaveTask?.cancel()
         autosaveTask = nil
         guard hasUnsavedDraft, var note = transcriptions.first(where: { $0.id == draftBase?.id }) else { return }
+        if draftTitle != draftBase?.title {
+            note.hasAutomaticTitle = false
+        }
         note.title = draftTitle
         note.content = draftContent
         draftBase = nil
@@ -226,12 +227,6 @@ public final class AppState: ObservableObject {
         hasCompletedSetup = true
     }
 
-    private func migrateLanguageIfNeeded() {
-        if SupportedLanguage.named(language) == nil {
-            language = "auto"
-        }
-    }
-
     /// The note the editor shows: the selection when it holds exactly one note.
     public var selectedTranscriptionId: UUID? {
         get { Self.single(selectedNoteIds) }
@@ -261,13 +256,14 @@ public final class AppState: ObservableObject {
     /// Returns the new note's id, or nil when it could not be saved. The new note is shown and selected.
     @discardableResult
     func createTranscription(
-        title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?
+        title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?,
+        language: String? = nil, hasAutomaticTitle: Bool = false
     ) -> UUID? {
         let now = Date()
         let t = Transcription(
             id: UUID(), title: title, content: content, folderId: folderId,
             isFavorite: false, duration: duration, audioFilename: audioFilename,
-            createdAt: now, updatedAt: now, tags: []
+            createdAt: now, updatedAt: now, tags: [], language: language, hasAutomaticTitle: hasAutomaticTitle
         )
         guard persist({ try db.insertTranscription(t) }) else { return nil }
         notesFolder.write(t, folderName: folderName(for: folderId))
@@ -284,6 +280,10 @@ public final class AppState: ObservableObject {
 
         var updated = t
         updated.updatedAt = Date()
+        // New audio has had no answer from the worker yet.
+        if updated.audioFilename != old?.audioFilename {
+            updated.transcribedAt = nil
+        }
         guard persist({ try db.updateTranscription(updated) }) else { return }
 
         notesFolder.write(

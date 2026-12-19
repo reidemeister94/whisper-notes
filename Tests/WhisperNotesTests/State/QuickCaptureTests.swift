@@ -167,11 +167,6 @@ final class QuickCaptureTests {
         #expect(cues == [.start, .stop, .start, .stop])
     }
 
-    @Test func theTitleIsRecordingWithDateAndTime() throws {
-        let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 9, minute: 5)))
-        #expect(TakeOptions.title(at: date) == "Recording 2026-12-18 09:05")
-    }
-
     @Test func isTranscribingUntilTheTextArrives() async throws {
         holdTranscriptions()
         let capture = makeCapture()

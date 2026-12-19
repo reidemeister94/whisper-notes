@@ -34,19 +34,20 @@ enum QuickCaptureStatus { case idle, recording, transcribing }
 enum QuickCaptureCue { case start, stop, failure }
 
 /// The title, folder and language the recording sheet sets for its take. Read when the take is saved, so edits made
-/// while recording count. A take with no sheet on screen gets a dated title, no folder and the app's language.
+/// while recording count. A take with no sheet on screen, or an empty title, gets its title from the app
+/// (`NoteTitle`); with no sheet it also gets no folder and the app's language.
 @MainActor
 final class TakeOptions: ObservableObject {
-    @Published var title = TakeOptions.title(at: Date())
+    @Published var title = ""
     @Published var folderId: UUID?
     /// The name typed for a new folder; nil when none is being created.
     @Published var newFolderName: String?
     @Published var language: String?
 
-    static func title(at date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return "Recording \(formatter.string(from: date))"
+    /// The title the user typed, or nil to leave it to the app.
+    var typedTitle: String? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
     }
 
     /// Creates the typed folder and selects it. Called on Enter and when the take is saved, whoever stops it.
@@ -185,6 +186,14 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         preview = nil
     }
 
+    /// At quit: a running take is saved now, as Stop would save it, with the options of the sheet on screen. Its
+    /// text comes at the next launch, which transcribes every note left without one.
+    func saveRunningTake() {
+        if recorder.isRecording {
+            stop()
+        }
+    }
+
     func copyText(of note: Transcription) {
         copy(note.content)
     }
@@ -220,13 +229,12 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
 
     private func save(_ recording: Recording) {
         preview?.stop()
-        let title = sheet.map { $0.title.isEmpty ? "Untitled Recording" : $0.title } ?? TakeOptions.title(at: Date())
         sheet?.commitNewFolder(in: appState)
         let isQuickCapture = sheet == nil
         // Saving shows and selects the new note; a quick capture comes from anywhere, often while typing in another
         // note, so the list and the editor stay where the user is. The selection change has already saved the draft.
         let position = appState.listPosition
-        appState.saveRecording(recording, title: title, folderId: sheet?.folderId, language: sheet?.language)
+        appState.saveRecording(recording, title: sheet?.typedTitle, folderId: sheet?.folderId, language: sheet?.language)
         if isQuickCapture {
             appState.listPosition = position
         }

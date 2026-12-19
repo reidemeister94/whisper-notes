@@ -49,7 +49,7 @@ final class DatabaseVocabularyTests {
         PRAGMA user_version = 1;
         """)
         let upgraded = Database(path: path)
-        #expect(upgraded.schemaVersion == 2)
+        #expect(upgraded.schemaVersion == Database.migrations.count)
         #expect(upgraded.fetchTranscriptions().map(\.title) == ["Old note"])
         #expect(upgraded.fetchVocabulary().isEmpty)
         try upgraded.insertVocabularyEntry(VocabularyEntry(id: UUID(), heard: "avs", written: "AWS"))

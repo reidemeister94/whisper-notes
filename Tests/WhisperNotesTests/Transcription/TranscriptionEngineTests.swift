@@ -24,7 +24,7 @@ struct TranscriptionEngineTests {
     @Test func transcribeSendsOneRequestAndReturnsItsText() async throws {
         let engine = makeEngine()
 
-        let text = try await engine.transcribe(audioURL: audio, language: "auto", verbatim: true)
+        let text = try await engine.transcribe(audioURL: audio, language: "it", verbatim: true)
 
         #expect(text == "text of /tmp/memo.wav")
         let request = try #require(workers.requests.first)

@@ -110,7 +110,7 @@ final class TranscriptionEngine {
         let request = WorkerRequest(
             op: "transcribe",
             audio: audioURL.path,
-            language: CohereBackend.backendLanguage(language),
+            language: language,
             verbatim: verbatim
         )
         let reply = try await enqueue(request, timeout: timeoutFloor + audioDuration(audioURL), onProgress: onProgress)

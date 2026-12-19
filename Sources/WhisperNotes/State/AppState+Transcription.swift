@@ -57,24 +57,36 @@ extension AppState {
 
     /// Saves the recording as a note at once, closes the sheet, and transcribes in the background.
     /// Quitting meanwhile loses nothing: the note and its audio already exist and can be transcribed later.
-    func saveRecording(_ recording: Recording, title: String, folderId: UUID?, language: String?) {
+    /// A nil title is left to the app: dated now, the first words of the text once it arrives.
+    func saveRecording(_ recording: Recording, title: String?, folderId: UUID?, language: String?) {
         showRecording = false
+        let language = language ?? self.language
         guard let filename = storeAudio(recording.url),
               let id = createTranscription(
-                  title: title, content: "", folderId: folderId, duration: recording.duration, audioFilename: filename
+                  title: title ?? NoteTitle.dated(at: Date()), content: "", folderId: folderId,
+                  duration: recording.duration, audioFilename: filename, language: language, hasAutomaticTitle: title == nil
               )
         else { return }
-        transcribe(noteId: id, language: language ?? self.language)
+        transcribe(noteId: id, language: language)
     }
 
-    /// Transcribes the note's stored audio; the text replaces the note's content when it arrives.
+    /// The language Retry, Transcribe Again and the automatic passes use: the note's own, else the app's.
+    func transcriptionLanguage(of note: Transcription) -> String {
+        note.language ?? language
+    }
+
+    /// Transcribes the note's stored audio; the text replaces the note's content when it arrives. The language
+    /// becomes the note's, so a later retry uses it too.
     func transcribe(noteId: UUID, language: String) {
-        guard !isAwaitingText(noteId),
-              let audio = transcriptions.first(where: { $0.id == noteId }).flatMap(audioURL(for:))
-        else { return }
+        guard !isAwaitingText(noteId) else { return }
         // Pending edits are saved now; the editor stays read-only until the text arrives.
         if selectedTranscriptionId == noteId {
             flushDraft()
+        }
+        guard var note = transcriptions.first(where: { $0.id == noteId }), let audio = audioURL(for: note) else { return }
+        if note.language != language {
+            note.language = language
+            updateTranscription(note)
         }
         refreshBackendStatus()
         guard backendStatus.isReady else {
@@ -95,6 +107,17 @@ extension AppState {
         }
     }
 
+    /// Finishes what a quit, a crash or a missing speech model left: every note whose audio the worker has not
+    /// answered for is queued, newest first, in its own language. It runs at launch and after an install, never after
+    /// a failure. A note the worker found empty keeps its "no speech" message and Retry and is not queued again.
+    func resumeTranscriptions() {
+        refreshBackendStatus()
+        guard backendStatus.isReady else { return }
+        for note in transcriptions where note.isWaitingForText {
+            transcribe(noteId: note.id, language: transcriptionLanguage(of: note))
+        }
+    }
+
     /// Transcribes a segment for the recording sheet's preview, like the note's own pass will: same queue,
     /// language and style, vocabulary applied.
     func transcribePreview(of url: URL, language: String?) async throws -> String {
@@ -112,8 +135,10 @@ extension AppState {
         }
     }
 
-    /// The worker would also exit when the app's end closes its stdin; this stops it at once.
+    /// At quit. The take is saved first, synchronously, so it becomes a note with its title, folder and language
+    /// rather than an orphan WAV. The worker would also exit when the app's end closes its stdin; this stops it at once.
     func stopBackgroundWork() {
+        quickCapture.saveRunningTake()
         engine.shutdown()
         setupProcess?.terminate()
     }
@@ -128,17 +153,23 @@ extension AppState {
             transcriptionStates[noteId] = nil
             return
         }
-        guard !text.isEmpty else {
-            transcriptionStates[noteId] = .failed(Self.noSpeechMessage)
-            return
-        }
         // The editor was read-only, so a pending draft holds at most a title edit. Save it first, or its
         // stale content would overwrite the text at the next autosave.
         if selectedTranscriptionId == noteId {
             flushDraft()
         }
         guard var note = transcriptions.first(where: { $0.id == noteId }) else { return }
+        // An empty answer is final too, so a note with no speech is not transcribed again at every launch.
+        note.transcribedAt = Date()
+        guard !text.isEmpty else {
+            updateTranscription(note)
+            transcriptionStates[noteId] = .failed(Self.noSpeechMessage)
+            return
+        }
         note.content = applyVocabulary(to: text)
+        if note.hasAutomaticTitle, let title = NoteTitle.fromText(note.content) {
+            note.title = title
+        }
         updateTranscription(note)
         transcriptionStates[noteId] = nil
     }

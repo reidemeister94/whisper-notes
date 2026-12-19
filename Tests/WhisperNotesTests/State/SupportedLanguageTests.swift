@@ -2,8 +2,10 @@ import Testing
 @testable import WhisperNotesLib
 
 struct SupportedLanguageTests {
-    @Test func allContainsAutoDetect() {
-        #expect(SupportedLanguage.all.contains { $0.code == "auto" })
+    /// One entry per language: "Italian default" next to "Italian" read as two choices for the same thing.
+    @Test func everyEntryIsARealLanguage() {
+        #expect(!SupportedLanguage.all.contains { $0.code == "auto" })
+        #expect(!SupportedLanguage.all.contains { $0.name.localizedCaseInsensitiveContains("default") })
     }
 
     @Test func allContainsEnglish() {
@@ -14,8 +16,16 @@ struct SupportedLanguageTests {
         #expect(SupportedLanguage.all.contains { $0.code == "it" })
     }
 
-    @Test func autoDetectIsFirst() {
-        #expect(SupportedLanguage.all.first?.code == "auto")
+    @Test func italianIsTheDefault() {
+        #expect(SupportedLanguage.defaultCode == "it")
+    }
+
+    /// Older versions stored "auto" for Italian; a code the model no longer supports also falls back to the default.
+    @Test func aStoredCodeIsKeptOnlyWhenTheModelSupportsIt() {
+        #expect(SupportedLanguage.stored("en") == "en")
+        #expect(SupportedLanguage.stored("auto") == "it")
+        #expect(SupportedLanguage.stored("ru") == "it")
+        #expect(SupportedLanguage.stored(nil) == "it")
     }
 
     @Test func allCodesAreUnique() {
@@ -53,13 +63,9 @@ struct SupportedLanguageTests {
     }
 
     @Test func allIsTheCohereLanguageList() {
-        // Cohere Transcribe 03-2026 supports 14 languages; "auto" is the Italian default.
-        #expect(SupportedLanguage.all.count == 15)
+        // Cohere Transcribe 03-2026 supports 14 languages.
+        #expect(SupportedLanguage.all.count == 14)
         #expect(!SupportedLanguage.all.contains { $0.code == "ru" })
-    }
-
-    @Test func autoIsItalianDefault() {
-        #expect(SupportedLanguage.all.first?.name == "Italian default")
     }
 
     @Test func equalityUsesCodeOnly() {

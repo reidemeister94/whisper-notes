@@ -61,6 +61,8 @@ final class AppStateAudioTests {
         let saved = try #require(note(id))
         let stored = try #require(appState.audioURL(for: saved))
         #expect(saved.content == "text of \(stored.path)")
+        #expect(saved.language == appState.language)
+        #expect(!saved.hasAutomaticTitle)
         #expect(abs(saved.duration - 2) < 0.01)
         #expect(try AudioFixtures.analyze(stored).sampleRate == 16000)
         #expect(FileManager.default.fileExists(atPath: source.path))
@@ -128,12 +130,14 @@ final class AppStateAudioTests {
         appState.createTranscription(title: "Kept", content: "text", folderId: nil, duration: 1, audioFilename: "kept.wav")
 
         appState.recoverInterruptedRecordings()
-        await eventually { appState.transcriptionStates.isEmpty }
+        appState.resumeTranscriptions()
+        await eventually { appState.transcriptionStates.isEmpty && workers.requests.count == 1 }
 
         let recovered = try #require(appState.transcriptions.first { $0.audioFilename == "crashed.wav" })
-        #expect(recovered.title.hasPrefix("Recovered recording "))
         #expect(recovered.duration == 3)
         #expect(recovered.content == "text of \(folder.appendingPathComponent("crashed.wav").path)")
+        #expect(recovered.hasAutomaticTitle)
+        #expect(recovered.title == NoteTitle.fromText(recovered.content))
         #expect(appState.transcriptions.count == 2)
         #expect(Set(storedAudio) == ["crashed.wav", "empty.wav", "kept.wav"])
     }
