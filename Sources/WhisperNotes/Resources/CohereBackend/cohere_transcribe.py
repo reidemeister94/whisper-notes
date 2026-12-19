@@ -33,8 +33,6 @@ CHUNK_SECONDS = 35
 SEARCH_SECONDS = 5
 QUIET_WINDOW = 1600
 BATCH_SIZE = 8
-# Logit bonus for a token that continues a boosted phrase.
-BOOST_WEIGHT = 6.0
 
 Progress = Callable[[int, int], None]
 
@@ -59,7 +57,7 @@ class AlignmentRow:
 class SpeechModel(Protocol):
     def transcribe(
         self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
-        on_progress: Progress, timestamps: bool, boost: list[str],
+        on_progress: Progress, timestamps: bool,
     ) -> Transcript: ...  # fmt: skip
 
 
@@ -101,7 +99,6 @@ def transcribe(
     verbatim: bool,
     on_progress: Progress = lambda done, total: None,
     timestamps: bool = False,
-    boost: list[str] | None = None,
 ) -> Transcript:
     result = model.transcribe(
         str(audio),
@@ -110,7 +107,6 @@ def transcribe(
         max_tokens=MAX_TOKENS,
         on_progress=on_progress,
         timestamps=timestamps,
-        boost=boost or [],
     )
     return Transcript(result.text.strip(), result.words)
 
@@ -148,106 +144,6 @@ def until_end(rows: list[list[int]], end: int) -> list[list[int]]:
     return [row[: row.index(end)] if end in row else row for row in rows]
 
 
-@dataclass
-class BoostTrie:
-    """The boosted phrases' tokens as a prefix tree, flattened into two tables by state.
-
-    State 0 is the root. Column c of a row stands for the token columns[c], and the last
-    column of `next` for any other token. bonus[s][c] is what decoding adds to that token's
-    logit in state s, next[s][c] the state after it: deeper in a phrase, the start of a
-    phrase, or the root.
-    """
-
-    columns: list[int]
-    bonus: list[list[float]]
-    next: list[list[int]]
-
-    def advance(self, states: list[int], tokens: list[int]) -> list[int]:
-        """Each row's state after its token; the GPU does the same with array lookups."""
-        index = {token: c for c, token in enumerate(self.columns)}
-        other = len(self.columns)
-        return [self.next[s][index.get(t, other)] for s, t in zip(states, tokens, strict=True)]
-
-
-def build_trie(phrases: list[list[int]], weight: float) -> BoostTrie:
-    """The trie of token sequences, with `weight` on every token that continues a phrase.
-
-    A phrase's first token gets nothing: boosting first tokens, which are often one capital
-    letter, turned garbled speech into Title Case words. The model starts the phrase on its
-    own and the bonus completes it.
-    """
-    children: list[dict[int, int]] = [{}]
-    for tokens in phrases:
-        node = 0
-        for token in tokens:
-            if token not in children[node]:
-                children[node][token] = len(children)
-                children.append({})
-            node = children[node][token]
-    root = children[0]
-    columns = sorted({token for node in children for token in node})
-    bonus = [[0.0] * len(columns)]
-    for node in children[1:]:
-        bonus.append([weight if token in node else 0.0 for token in columns])
-    next_states = [
-        [node.get(token, root.get(token, 0)) for token in columns] + [0] for node in children
-    ]
-    return BoostTrie(columns, bonus, next_states)
-
-
-def boost_sequences(tokenizer: Any, phrases: list[str]) -> list[list[int]]:
-    """Each phrase's tokens as the model writes it after a space, and after an apostrophe
-    ("l'API") led by the apostrophe token, as written and with a capital first letter.
-
-    The tokenizer marks a word start, so a phrase alone encodes as it reads mid-sentence.
-    """
-
-    def encode(text: str) -> list[int]:
-        return tokenizer.encode(text, add_special_tokens=False).ids
-
-    apostrophe, lead = tokenizer.token_to_id("'"), encode("'")
-    sequences: list[list[int]] = []
-    for phrase in dict.fromkeys(p.strip() for p in phrases if p.strip()):
-        for form in dict.fromkeys((phrase, phrase[0].upper() + phrase[1:])):
-            sequences.append(encode(form))
-            attached = encode("'" + form)
-            if len(attached) > len(lead) and attached[: len(lead)] == lead:
-                sequences.append([apostrophe, *attached[len(lead) :]])
-    return sequences
-
-
-class Booster:
-    """A BoostTrie on the GPU with one state per batch row, so no step waits for the CPU."""
-
-    def __init__(self, trie: BoostTrie, vocab_size: int) -> None:
-        import mlx.core as mx
-
-        self.width = len(trie.columns) + 1
-        column_of = [self.width - 1] * vocab_size
-        for column, token in enumerate(trie.columns):
-            column_of[token] = column
-        self.columns = mx.array(trie.columns, dtype=mx.int32)
-        self.bonus = mx.array(trie.bonus, dtype=mx.float32)
-        self.next = mx.array(trie.next, dtype=mx.int32).reshape(-1)
-        self.column_of = mx.array(column_of, dtype=mx.int32)
-
-    def start(self, rows: int) -> Any:
-        import mlx.core as mx
-
-        return mx.zeros((rows,), dtype=mx.int32)
-
-    def bias(self, logits: Any, states: Any) -> Any:
-        import mlx.core as mx
-
-        logits = logits.astype(mx.float32)
-        columns = mx.broadcast_to(self.columns, (logits.shape[0], self.columns.size))
-        boosted = mx.take_along_axis(logits, columns, axis=-1) + self.bonus[states]
-        return mx.put_along_axis(logits, columns, boosted, axis=-1)
-
-    def advance(self, states: Any, tokens: Any) -> Any:
-        return self.next[states * self.width + self.column_of[tokens]]
-
-
 class BatchedTranscriber:
     """Cohere Transcribe 2 with several pieces of one recording decoded together.
 
@@ -263,7 +159,7 @@ class BatchedTranscriber:
 
     def transcribe(
         self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
-        on_progress: Progress, timestamps: bool = False, boost: list[str] | None = None,
+        on_progress: Progress, timestamps: bool = False,
     ) -> Transcript:  # fmt: skip
         from mlx_audio.stt.utils import load_audio
 
@@ -275,16 +171,13 @@ class BatchedTranscriber:
         positions = model.config.decoder_config.get("max_position_embeddings", 4096)
         budget = min(max_tokens, positions - len(prompt))
         bounds = chunk_bounds(len(waveform), model.sample_rate, self.energies(waveform))
-        booster = self.booster(boost) if boost else None
         texts: list[str] = []
         aligned: list[Future[list[tuple[str, float, float]]]] = []
         # The aligner runs on the CPU, so each batch is aligned while the GPU does the next.
         with ThreadPoolExecutor(1) as aligner:
             for batch in batches(bounds, BATCH_SIZE):
                 pieces = [waveform[a:b] for a, b in batch]
-                batch_texts, rows = self.transcribe_pieces(
-                    pieces, prompt, budget, timestamps, booster
-                )
+                batch_texts, rows = self.transcribe_pieces(pieces, prompt, budget, timestamps)
                 texts += batch_texts
                 if timestamps:
                     offsets = [a / model.sample_rate for a, _ in batch]
@@ -293,13 +186,6 @@ class BatchedTranscriber:
                     on_progress(len(texts), len(bounds))
             words = [word for batch in aligned for word in batch.result()] if timestamps else None
         return Transcript(self.join(texts, language), words)
-
-    def booster(self, phrases: list[str]) -> Booster | None:
-        sequences = boost_sequences(self.model._tokenizer, phrases)
-        if not sequences:
-            return None
-        trie = build_trie(sequences, BOOST_WEIGHT)
-        return Booster(trie, self.model.config.vocab_size)
 
     @staticmethod
     def energies(waveform: Any) -> Callable[[list[int]], list[float]]:
@@ -314,9 +200,8 @@ class BatchedTranscriber:
         return levels
 
     def transcribe_pieces(
-        self, pieces: list[Any], prompt: list[int], budget: int, timestamps: bool = False,
-        booster: Booster | None = None,
-    ) -> tuple[list[str], list[AlignmentRow]]:  # fmt: skip
+        self, pieces: list[Any], prompt: list[int], budget: int, timestamps: bool = False
+    ) -> tuple[list[str], list[AlignmentRow]]:
         """Each piece's text and, with timestamps, what the aligner needs of it.
 
         Capturing the two encoder layers the heads read changes nothing in the encoder's
@@ -328,7 +213,7 @@ class BatchedTranscriber:
         features = features.astype(dtype)
         encoded, valid, states = model.encode(features, lengths, timestamps=timestamps)
         memory = model.model["decoder"].proj(encoded)
-        rows = self.decode(memory, valid, prompt, budget, booster)
+        rows = self.decode(memory, valid, prompt, budget)
         texts = [model._tokenizer.decode(row, skip_special_tokens=True).strip() for row in rows]
         rows = []
         if timestamps:
@@ -402,15 +287,11 @@ class BatchedTranscriber:
             )
         return self._aligner
 
-    def decode(
-        self, memory: Any, valid: Any, prompt: list[int], budget: int,
-        booster: Booster | None = None,
-    ) -> list[list[int]]:  # fmt: skip
+    def decode(self, memory: Any, valid: Any, prompt: list[int], budget: int) -> list[list[int]]:
         """Greedy decoding of every row in step until all rows have ended.
 
         The CPU checks the end of step n while the GPU runs step n+1, so it never waits for a
-        token; a row that ended keeps decoding and its extra tokens are dropped. A booster
-        adds its bonus to the logits from each row's state in the phrase tree.
+        token; a row that ended keeps decoding and its extra tokens are dropped.
         """
         import mlx.core as mx
 
@@ -418,15 +299,9 @@ class BatchedTranscriber:
         cache = model.make_cache()
         ids = mx.array([prompt] * memory.shape[0])
         ended = mx.zeros((memory.shape[0],), dtype=mx.bool_)
-        states = booster.start(memory.shape[0]) if booster else None
         steps, previous = [], None
         for _ in range(budget):
-            logits = model.decode(ids, memory, valid, cache)[:, -1]
-            if booster:
-                logits = booster.bias(logits, states)
-            token = mx.argmax(logits, axis=-1)
-            if booster:
-                states = booster.advance(states, token)
+            token = mx.argmax(model.decode(ids, memory, valid, cache)[:, -1], axis=-1)
             ended = ended | (token == end)
             all_ended = mx.all(ended)
             mx.async_eval(token, all_ended)
@@ -479,9 +354,6 @@ class Worker:
             language = field(request, "language", str, "it")
             verbatim = field(request, "verbatim", bool, False)
             timestamps = field(request, "timestamps", bool, False)
-            boost = field(request, "boost", list, [])
-            if not all(isinstance(phrase, str) for phrase in boost):
-                raise RequestError("Field 'boost' must be a list of strings")
             if not audio.is_file():
                 raise RequestError(f"Audio file not found: {audio}")
             model = self.ensure_model(request_id)
@@ -491,7 +363,7 @@ class Worker:
 
             result = transcribe(
                 model, audio, language=language, verbatim=verbatim, on_progress=progress,
-                timestamps=timestamps, boost=boost,
+                timestamps=timestamps,
             )  # fmt: skip
             if result.words is None:
                 return {"text": result.text}

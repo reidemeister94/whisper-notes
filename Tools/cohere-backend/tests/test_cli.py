@@ -76,7 +76,6 @@ def test_one_shot_prints_only_the_text(
         "transcript_mode": "verbatim",
         "max_tokens": 512,
         "timestamps": False,
-        "boost": [],
         "model_id": "org/x",
     }
 
