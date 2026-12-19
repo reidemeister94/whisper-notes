@@ -8,11 +8,11 @@ A Mac app that turns your voice into clean text notes, entirely on your Mac. Eac
 </picture>
 
 - A 6-second phrase becomes text in 0.13 s once the model is loaded.<sup>1</sup>
-- The model, Cohere Transcribe 2, ranks first for Italian on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard) with a 2.56% word error rate.<sup>2</sup> It covers [14 languages](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
+- The model, Cohere Transcribe 2, has a 2.33% word error rate on Italian, the best of any open model on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard). Only one cloud service, Azure Speech at 2.26%, does better.<sup>2</sup> On Italian mixed with English it scores 3.45%, against 6.80% for Nemotron-30B.<sup>3</sup> It covers [14 languages](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
 - No account, no cloud, no telemetry. The network is used only to install the transcription engine and download the model.
 - Each note is a folder you can browse in Finder: plain Markdown, readable by Obsidian or any editor, and the audio as a small `.m4a`.
 
-<sub>1. MacBook Pro M4 Pro, 48 GB, median of 3 runs, 2026-12-18 ([details](docs/ARCHITECTURE.md#containers)). 2. Italian table, read on 2026-12-18.</sub>
+<sub>1. MacBook Pro M4 Pro, 48 GB, median of 3 runs, 2026-12-18 ([details](docs/ARCHITECTURE.md#containers)). 2. Italian table, version of 2026-12-18, read on 2026-12-19: the average of FLEURS 1.07, Common Voice 1.94 and MLS 3.98. 3. SwitchLingua code-switching test, in the model's [technical report](https://arxiv.org/abs/2612.19230).</sub>
 
 ## Install
 
