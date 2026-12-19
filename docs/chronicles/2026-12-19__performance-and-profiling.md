@@ -55,6 +55,6 @@ The benchmarks cover launch, search, selection, recording, import, the audio cop
 
 Each list change still costs 20 to 70 ms at 20,000 notes, because SwiftUI's list does work for every row, on screen or not, whenever it is built or its rows change; a selection is 26 ms of that. Going further means replacing the list with an AppKit table that loads rows on demand, which would also give the first window 140 ms back. That is a large change to the most used view, and nothing at 5,000 notes calls for it today.
 
-The first search after launch folds every note, 155 ms at 20,000 notes, on the first key. Folding in the background after launch would hide it; it was left out because the index belongs to the search code and the gain is once per launch.
+The first search after launch folded every note, 155 ms at 20,000 notes, on the first key. A later change prepares the index in the background at launch, so the first search now takes 16 ms; see [search and library](2026-12-19__search-and-library.md).
 
 Typing a search at 20,000 notes has a slow first key (about 230 ms, the fold above plus the first difference). Waiting 100 ms after the last key before filtering would make the rest of a fast-typed word free.
