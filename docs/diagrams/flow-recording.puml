@@ -1,0 +1,34 @@
+@startuml
+!include sequence.iuml
+actor "You" as User
+participant "Sheet, shortcut\nor menu bar" as Start <<component>>
+participant "QuickCapture" as Capture <<component>>
+participant "AudioRecorder" as Rec <<component>>
+participant "AppState" as State <<component>>
+participant "Database +\nNotesFolder" as Store <<component>>
+participant "TranscriptionEngine" as Engine <<component>>
+participant "Transcription\nworker" as Worker
+
+User -> Start: Record or Command-N,\nor Control-Shift-Space in any app
+Start -> Capture: toggle()
+Capture -> State: recordingSheetOpened()
+State -> Engine: prepare(): load the model while you speak
+Capture -> Rec: startRecording(), with a start sound
+note over Rec: writes a new WAV in the\nAudio folder as it records
+User -> Start: Stop, or the shortcut again
+Start -> Capture: toggle()
+Capture -> Rec: stopRecording()
+Rec --> Capture: Recording(url, duration)
+Capture -> State: saveRecording(title, folder, language)
+note over State: the sheet closes
+State -> Store: insert the note with empty text,\nwrite its folder, encode the .m4a in the background
+State -> Engine: transcribe(audio, language, verbatim)
+Engine -> Worker: {"op":"transcribe", ...}
+Worker --> Engine: {"ok":true, "text":"..."}
+Engine --> State: text
+State -> Store: apply the vocabulary, update the note,\nrewrite the .md
+opt no sheet on screen and the clipboard setting on
+  State --> Capture: the note's state clears
+  Capture -> Capture: copy the text to the clipboard
+end
+@enduml

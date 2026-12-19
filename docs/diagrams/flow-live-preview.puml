@@ -1,0 +1,21 @@
+@startuml
+!include sequence.iuml
+participant "RecordingWriter" as Writer <<component>>
+participant "SpeechSegmenter" as Seg <<component>>
+participant "QuickCapture" as Capture <<component>>
+participant "LivePreview" as Preview <<component>>
+participant "AppState +\nTranscriptionEngine" as Engine <<component>>
+participant "RecordingView\n(the sheet)" as Sheet <<component>>
+
+loop every input buffer
+  Writer -> Writer: convert to 16 kHz mono,\nappend to the WAV
+  Writer -> Seg: the same samples
+end
+Seg --> Capture: a segment, after 1.25 s of\nsilence or at 12 s of speech
+Capture -> Preview: the segment, only while\na sheet shows the take
+Preview -> Engine: the segment as a temporary WAV
+Engine --> Preview: text, with the vocabulary applied
+Preview --> Sheet: the draft grows
+== Stop ==
+Capture -> Preview: stop(): unsent segments are dropped,\nthe answer in flight is ignored
+@enduml

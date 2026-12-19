@@ -1,0 +1,32 @@
+@startuml
+!include sequence.iuml
+participant "AppState" as State <<component>>
+participant "TranscriptionEngine" as Engine <<component>>
+participant "Transcription worker\n[Python process]" as Worker
+
+== App launch: no worker yet ==
+State -> Engine: prepare(), when a take starts
+Engine -> Worker: start the process, then {"op":"load"}
+opt the model is not in the cache
+  Worker --> Engine: {"event":"downloading"}
+  note over Engine, Worker: no timeout while the model downloads
+end
+Worker --> Engine: {"ok":true}
+State -> Engine: transcribe(audio, language), one request at a time
+Engine -> Worker: {"op":"transcribe", ...}
+Worker --> Engine: {"ok":true, "text":"..."}
+alt no request for 5 minutes
+  Engine -> Worker: terminate: frees about 4.5 GB
+else the worker crashes
+  Worker --> Engine: exit code
+  Engine --> State: the request fails, details in worker.log
+else no answer within 120 s plus the audio length
+  Engine -> Worker: terminate
+  Engine --> State: the request fails with a timeout
+else the user installs the model again
+  State -> Engine: stop(): terminate while setup runs
+else the app quits
+  State -> Engine: shutdown(): terminate, never start again
+end
+== After a stop, the next request starts a fresh worker ==
+@enduml

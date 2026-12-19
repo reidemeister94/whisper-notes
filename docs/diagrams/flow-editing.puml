@@ -1,0 +1,21 @@
+@startuml
+!include sequence.iuml
+actor "You" as User
+participant "Note editor" as Editor <<component>>
+participant "NoteDraft" as Draft <<component>>
+participant "AppState" as State <<component>>
+participant "Database +\nNotesFolder" as Store <<component>>
+
+User -> Editor: select a note
+Editor -> State: select the note
+State -> State: save the previous draft,\nload this note into the draft
+User -> Editor: type
+Editor -> Draft: title or text changes
+Draft -> State: restart the 3 s autosave timer
+... 3 s without typing ...
+State -> Store: write the title and text onto the current note;\nrename the note's folder and files if the title changed
+note over State, Store
+  Also saved at once on Command-S, Enter in the title,
+  a change of selection, the editor closing and app quit
+end note
+@enduml
