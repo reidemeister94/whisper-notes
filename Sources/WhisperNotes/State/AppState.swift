@@ -30,6 +30,8 @@ public final class AppState: ObservableObject {
 
     /// The notes folded for search, kept between keystrokes.
     let searchIndex = SearchIndex()
+    /// The list's last notes and when the list rebuilds.
+    let noteFilter = NoteFilter()
 
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.

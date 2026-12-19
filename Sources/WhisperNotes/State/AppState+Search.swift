@@ -9,8 +9,13 @@ extension AppState {
 
     /// Without a search, newest first; with one, title matches first, then tag matches, then text matches.
     var filteredTranscriptions: [Transcription] {
-        guard let search else { return transcriptions.filter(matchesSidebar) }
-        return searchIndex.results(of: search, in: transcriptions, where: matchesSidebar)
+        noteFilter.notes(in: transcriptions, sidebar: sidebarSelection, search: searchText) {
+            if let search {
+                return searchIndex.results(of: search, in: transcriptions, where: matchesSidebar)
+            }
+            // All Notes is the notes themselves, without a copy.
+            return sidebarSelection == .all || sidebarSelection == nil ? transcriptions : transcriptions.filter(matchesSidebar)
+        }
     }
 
     func matchesSidebar(_ t: Transcription) -> Bool {

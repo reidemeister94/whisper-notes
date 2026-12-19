@@ -18,8 +18,13 @@ final class NoteSearchBenchmarks {
             ("an accent left out", "venerdi"),
         ]
         var rows = queries.map { label, query in
-            appState.searchText = query
-            return Benchmark.measure("filteredTranscriptions, \(label) (\"\(query)\")") { _ = appState.filteredTranscriptions }
+            // A trailing space is the same search but new text, so no run reuses the list's last notes.
+            var trailingSpace = false
+            return Benchmark.measure("filteredTranscriptions, \(label) (\"\(query)\")") {
+                trailingSpace.toggle()
+                appState.searchText = trailingSpace ? query + " " : query
+                _ = appState.filteredTranscriptions
+            }
         }
         let miss = try #require(NoteSearch("ciaone"))
         rows.append(Benchmark.measure("first search after launch (folds every note)", runs: 3) {

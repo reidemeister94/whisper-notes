@@ -112,4 +112,25 @@ final class AppStateListUpdateTests {
         appState.sidebarSelection = .favorites
         #expect(appState.filteredTranscriptions.isEmpty)
     }
+
+    /// The list rebuilds when it may gain rows, and diffs when a change only removes them.
+    @Test func theListRebuildsOnlyWhenItMayGainRows() {
+        appState.createTranscription(title: "Nota", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        let generation = { () -> Int in
+            _ = self.appState.filteredTranscriptions
+            return self.appState.noteFilter.generation
+        }
+        let start = generation()
+        for query in ["N", "No", "Nota"] {
+            appState.searchText = query
+        }
+        appState.sidebarSelection = .favorites
+        #expect(generation() == start)
+        appState.searchText = "x Nota"
+        #expect(generation() == start)
+        appState.searchText = "No"
+        #expect(generation() == start + 1)
+        appState.sidebarSelection = .all
+        #expect(generation() == start + 2)
+    }
 }

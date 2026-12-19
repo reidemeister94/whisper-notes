@@ -16,6 +16,8 @@ struct TranscriptionListView: View {
                     }
             }
         }
+        // Read after `notes`, which updates it: a list that may gain rows is built anew instead of diffed.
+        .id(state.noteFilter.generation)
         .listStyle(.inset)
         .contextMenu(forSelectionType: UUID.self) { ids in
             NoteActions(ids: ids)
