@@ -27,4 +27,35 @@ extension AppState {
             t.tags.contains { $0.id == id }
         }
     }
+
+    /// Selects a note just made and makes the list show it, so the selection never holds a note the list hides:
+    /// its folder when it has one, else All Notes when the sidebar hides it, and no search when the search hides it.
+    func showNewNote(_ id: UUID) {
+        guard let note = transcriptions.first(where: { $0.id == id }) else { return }
+        if let folderId = note.folderId {
+            sidebarSelection = .folder(folderId)
+        } else if !matchesSidebar(note) {
+            sidebarSelection = .all
+        }
+        if let search, search.rank(of: SearchableNote(note)) == nil {
+            searchText = ""
+        }
+        selectedNoteIds = [id]
+    }
+
+    /// What the list shows and which notes are selected, so a quick capture can put both back after its note.
+    struct ListPosition {
+        let sidebar: SidebarSelection?
+        let searchText: String
+        let selection: Set<UUID>
+    }
+
+    var listPosition: ListPosition {
+        get { ListPosition(sidebar: sidebarSelection, searchText: searchText, selection: selectedNoteIds) }
+        set {
+            sidebarSelection = newValue.sidebar
+            searchText = newValue.searchText
+            selectedNoteIds = newValue.selection
+        }
+    }
 }

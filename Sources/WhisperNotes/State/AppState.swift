@@ -258,7 +258,7 @@ public final class AppState: ObservableObject {
 
     // MARK: - Transcription CRUD
 
-    /// Returns the new note's id, or nil when it could not be saved.
+    /// Returns the new note's id, or nil when it could not be saved. The new note is shown and selected.
     @discardableResult
     func createTranscription(
         title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?
@@ -273,10 +273,7 @@ public final class AppState: ObservableObject {
         notesFolder.write(t, folderName: folderName(for: folderId))
         exportAudio(of: [t])
         reload()
-        selectedTranscriptionId = t.id
-        if let folderId {
-            sidebarSelection = .folder(folderId)
-        }
+        showNewNote(t.id)
         return t.id
     }
 
