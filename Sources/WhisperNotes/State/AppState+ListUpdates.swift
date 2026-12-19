@@ -30,9 +30,11 @@ extension AppState {
     }
 
     private func finishListUpdate(_ list: [Transcription], foldersChanged: Bool) {
-        transcriptions = list
-        if foldersChanged {
-            folders = db.fetchFolders()
+        Signposts.interval("List update") {
+            transcriptions = list
+            if foldersChanged {
+                folders = db.fetchFolders()
+            }
         }
         // As after a reload, an unedited draft follows the stored note.
         if !hasUnsavedDraft {

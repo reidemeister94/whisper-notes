@@ -1,7 +1,9 @@
 /// The launch work after the first load of the notes, shared by the app and by the launch benchmark.
 extension AppState {
     func finishLaunch() {
-        prepareNotesFolder()
-        recoverInterruptedRecordings()
+        Signposts.interval("Finish launch") {
+            prepareNotesFolder()
+            recoverInterruptedRecordings()
+        }
     }
 }

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Profiles WhisperNotes.app on a generated library, never on your data: `make profile NOTES=20000`.
+# With Xcode it records a Time Profiler trace with the app's signpost intervals; with only the Command Line Tools it
+# prints each signpost interval with its duration and writes a call-tree sample of the first 20 s.
+# Quit the app to stop.
+set -eu
+cd "$(dirname "$0")/.."
+
+library=${1:?usage: Tools/profile <library folder> [notes]}
+notes=${2:-20000}
+app=WhisperNotes.app/Contents/MacOS/WhisperNotes
+out="${TMPDIR:-/tmp/}whisper-notes-profile-$(date +%Y%m%d-%H%M%S)"
+[ -x "$app" ] || { echo "Build the app first: make app-bundle" >&2; exit 1; }
+[ -d "$library" ] || echo "Generating $notes notes in $library (the first launch takes a while)..."
+
+if xcrun --find xctrace >/dev/null 2>&1; then
+    xcrun xctrace record --template 'Time Profiler' --output "$out.trace" --launch -- "$app" --library "$library" --notes "$notes"
+    echo "Trace: $out.trace (the intervals are in the Points of Interest track)"
+    open "$out.trace"
+    exit 0
+fi
+
+/usr/bin/log stream --signpost --style ndjson --predicate 'subsystem == "com.local.whisper-notes"' >"$out.signposts.ndjson" &
+logger=$!
+trap 'kill $logger 2>/dev/null || true' EXIT
+"$app" --library "$library" --notes "$notes" &
+pid=$!
+sample "$pid" 20 -file "$out.sample.txt" >/dev/null 2>&1 &
+wait "$pid" || true
+sleep 1
+# Pairs each begin with its end by signpost id and prints the duration.
+awk '
+    function field(name,   value) {
+        if (!match($0, "\"" name "\":\"?[^\",]*")) return ""
+        value = substr($0, RSTART, RLENGTH)
+        sub("\"" name "\":\"?", "", value)
+        return value
+    }
+    /"signpostType"/ {
+        split(field("timestamp"), parts, " "); split(parts[2], clock, ":")
+        seconds = clock[1] * 3600 + clock[2] * 60 + substr(clock[3], 1, 9)
+        id = field("signpostID")
+        if (field("signpostType") == "begin") { start[id] = seconds }
+        else if (id in start) { printf "%-16s %9.1f ms\n", field("signpostName"), (seconds - start[id]) * 1000; delete start[id] }
+    }
+' "$out.signposts.ndjson" | tee "$out.signposts.txt"
+echo "Intervals: $out.signposts.txt"
+echo "Call-tree sample of the first 20 s: $out.sample.txt"

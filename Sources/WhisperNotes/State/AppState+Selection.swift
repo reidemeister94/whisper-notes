@@ -73,7 +73,8 @@ extension AppState {
             new.updatedAt = now
             return (old, new)
         }
-        guard !pairs.isEmpty, persist({ try db.updateTranscriptions(pairs.map(\.new)) }) else { return }
+        guard !pairs.isEmpty, persist({ try Signposts.interval("Save notes") { try db.updateTranscriptions(pairs.map(\.new)) } })
+        else { return }
         for (old, new) in pairs {
             notesFolder.write(
                 new, folderName: folderName(for: new.folderId),

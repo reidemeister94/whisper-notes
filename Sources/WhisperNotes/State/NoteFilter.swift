@@ -31,7 +31,7 @@ final class NoteFilter {
         if let last, !Self.narrows(from: last.query, to: query) {
             generation += 1
         }
-        let result = filter()
+        let result = Signposts.interval("Filter notes", filter)
         last = (query, result)
         return result
     }

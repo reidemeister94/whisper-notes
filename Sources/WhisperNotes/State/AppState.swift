@@ -156,10 +156,12 @@ public final class AppState: ObservableObject {
     }
 
     func reload() {
-        transcriptions = db.fetchTranscriptions()
-        folders = db.fetchFolders()
-        tags = db.fetchTags()
-        vocabulary = db.fetchVocabulary()
+        Signposts.interval("Reload") {
+            transcriptions = db.fetchTranscriptions()
+            folders = db.fetchFolders()
+            tags = db.fetchTags()
+            vocabulary = db.fetchVocabulary()
+        }
         // An unedited draft follows the stored note, so a later write (such as a transcription result) is not reverted.
         if !hasUnsavedDraft {
             loadDraft()
@@ -287,7 +289,7 @@ public final class AppState: ObservableObject {
         if updated.audioFilename != old?.audioFilename {
             updated.transcribedAt = nil
         }
-        guard persist({ try db.updateTranscription(updated, words: words) }) else { return }
+        guard persist({ try Signposts.interval("Save note") { try db.updateTranscription(updated, words: words) } }) else { return }
 
         notesFolder.write(
             updated,
