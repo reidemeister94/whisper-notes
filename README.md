@@ -59,13 +59,14 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 - A live draft while you speak, one phrase at a time.
 - Transcription in the background, with Retry when it fails.
 - Quick capture from the menu bar or with Control+Shift+Space. The note you were editing stays open, and the text goes to the clipboard unless you copied something else since Stop.
+- Optional paste into the app you were using: when the text arrives, WhisperNotes presses ⌘V in the app that was in front at Stop, if it still is. It is off by default and needs the Accessibility permission, which macOS asks for only when you turn it on.
 - Import of audio and video files, such as Voice Memos recordings, by drag and drop or ⇧⌘I.
 - An audio player in each note, at 1x, 1.5x or 2x speed.
 - A personal vocabulary for recurring mis-hearings: if the model writes "AVS" for "AWS", add the pair once.
 - Clean text without fillers, or verbatim text.
-- Folders, colored tags and favorites.
+- Folders, colored tags and favorites. Rename, recolor or delete a tag from its context menu; deleting asks first and says how many notes carry it.
 - Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, copy, show in Finder or delete them together. ⌘C or Copy Text in the context menu copies their text, newest first.
-- Search that ignores case and accents: "perche" finds "perché".
+- Search by words in any order, in the title, the tags or the text, ignoring case and accents: "perche budget" finds "il budget, perché…". Title matches come first, and each row shows the passage around the match with the words in bold.
 - A recording cut short by a crash comes back as a note at the next launch.
 
 <details>
@@ -74,7 +75,7 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 | Shortcut | Action |
 |---|---|
 | ⌃⇧Space | Start or stop a quick capture, from any app |
-| ⌘N | New recording |
+| ⌘N | New recording; off while another sheet or alert is open |
 | ⇧⌘N | New folder, with its name ready to type |
 | ⇧⌘I | Import audio files |
 | ⌘S | Save the note now |
@@ -110,6 +111,7 @@ The database is the source of truth. The app writes the notes folder and never r
 - **"The speech model is not installed yet" or "needs an update".** Open Settings > Speech Model and click the button there. If it says WhisperNotes needs uv, run the command it shows in Terminal, then click Try Again.
 - **The level meter stays flat.** Allow WhisperNotes in System Settings > Privacy & Security > Microphone, and check the input in Sound.
 - **The shortcut does nothing.** Another app may hold it. Record a different one in Settings > Quick Capture.
+- **The text is copied but not pasted.** The menu bar icon turns to a warning that says why. If the reason is Accessibility, allow WhisperNotes in System Settings > Privacy & Security > Accessibility. After a rebuild macOS treats the app as new: remove it from that list with − and add it again, or run `tccutil reset Accessibility com.local.whisper-notes`.
 - **A note shows a transcription error.** Click Retry. Details are in `~/Library/Application Support/WhisperNotes/CohereBackend/worker.log`.
 
 </details>

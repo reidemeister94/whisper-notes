@@ -18,10 +18,12 @@ System_Boundary(mac, "WhisperNotes on your Mac") {
 System_Ext(notes, "Notes folder", "One folder per note: .md and .m4a")
 System_Ext(hf, "Hugging Face Hub", "Model weights")
 System_Ext(pypi, "Python Package Index", "MLX-Audio and dependencies")
+System_Ext(front, "The app you were using", "In front at Stop")
 
 Rel(user, app, "Uses")
 Rel(mic, app, "Audio buffers")
 Rel(app, db, "Reads and writes notes")
+Rel_R(app, front, "Command-V, opt-in")
 Rel(app, audio, "Writes recordings")
 Rel_L(app, notes, "Exports text and audio copies")
 BiRel(app, worker, "JSON Lines")
