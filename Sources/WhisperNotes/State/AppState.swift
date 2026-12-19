@@ -28,6 +28,9 @@ public final class AppState: ObservableObject {
         didSet { dropHiddenNotesFromSelection() }
     }
 
+    /// The notes folded for search, kept between keystrokes.
+    let searchIndex = SearchIndex()
+
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.
     let draft = NoteDraft()
@@ -73,6 +76,7 @@ public final class AppState: ObservableObject {
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var notesToDelete: Set<UUID>?
     @Published var folderToDelete: Folder?
+    @Published var tagToDelete: Tag?
     /// The folder whose name the sidebar shows in a text field.
     @Published var folderBeingRenamed: UUID?
 
@@ -252,39 +256,9 @@ public final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Filtered transcriptions
-
-    var filteredTranscriptions: [Transcription] {
-        var list = transcriptions.filter(matchesSidebar)
-
-        if !searchText.isEmpty {
-            // Ignores case and accents ("perche" finds "perché") without copying each note.
-            list = list.filter {
-                $0.title.localizedStandardContains(searchText) || $0.content.localizedStandardContains(searchText)
-            }
-        }
-
-        return list
-    }
-
-    private func matchesSidebar(_ t: Transcription) -> Bool {
-        switch sidebarSelection {
-        case .all, nil:
-            true
-        case .favorites:
-            t.isFavorite
-        case .recent:
-            t.createdAt >= Date().addingTimeInterval(-7 * 86400)
-        case let .folder(id):
-            t.folderId == (id == SidebarSelection.uncategorizedFolderID ? nil : id)
-        case let .tag(id):
-            t.tags.contains { $0.id == id }
-        }
-    }
-
     // MARK: - Transcription CRUD
 
-    /// Returns the new note's id, or nil when it could not be saved.
+    /// Returns the new note's id, or nil when it could not be saved. The new note is shown and selected.
     @discardableResult
     func createTranscription(
         title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?
@@ -299,10 +273,7 @@ public final class AppState: ObservableObject {
         notesFolder.write(t, folderName: folderName(for: folderId))
         exportAudio(of: [t])
         reload()
-        selectedTranscriptionId = t.id
-        if let folderId {
-            sidebarSelection = .folder(folderId)
-        }
+        showNewNote(t.id)
         return t.id
     }
 
@@ -353,69 +324,6 @@ public final class AppState: ObservableObject {
     /// text that arrived since is kept.
     func toggleFavorite(_ t: Transcription) {
         toggleFavorite([t.id])
-    }
-
-    // MARK: - Folder CRUD
-
-    @discardableResult
-    public func createFolder(name: String) -> Folder {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(200))
-        let finalName = safeName.isEmpty ? "New Folder" : safeName
-        let f = Folder(id: UUID(), name: finalName, sortOrder: folders.count, createdAt: Date())
-        guard persist({ try db.insertFolder(f) }) else { return f }
-        notesFolder.createFolderDir(finalName)
-        reload()
-        return f
-    }
-
-    func renameFolder(_ folder: Folder, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(200))
-        guard !safeName.isEmpty else { return }
-        let oldName = folder.name
-        var updated = folder
-        updated.name = safeName
-        guard persist({ try db.updateFolder(updated) }) else { return }
-        notesFolder.renameFolderDir(from: oldName, to: safeName, notes: transcriptions.filter { $0.folderId == folder.id })
-        reload()
-    }
-
-    func deleteFolder(_ folder: Folder) {
-        guard persist({ try db.deleteFolder(folder.id) }) else { return }
-        notesFolder.deleteFolderDir(folder.name, notes: transcriptions.filter { $0.folderId == folder.id })
-        if sidebarSelection == .folder(folder.id) {
-            sidebarSelection = .all
-        }
-        reload()
-    }
-
-    // MARK: - Tag CRUD
-
-    @discardableResult
-    func createTag(name: String, color: String) -> Tag {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(50))
-        let t = Tag(id: UUID(), name: safeName.isEmpty ? "Untitled Tag" : safeName, color: color)
-        guard persist({ try db.insertTag(t) }) else { return t }
-        reload()
-        return t
-    }
-
-    func deleteTag(_ tag: Tag) {
-        guard persist({ try db.deleteTag(tag.id) }) else { return }
-        if sidebarSelection == .tag(tag.id) {
-            sidebarSelection = .all
-        }
-        reload()
-    }
-
-    func addTag(_ tag: Tag, to transcription: Transcription) {
-        addTag(tag, toNotes: [transcription.id])
-    }
-
-    func removeTag(_ tag: Tag, from transcription: Transcription) {
-        removeTag(tag, fromNotes: [transcription.id])
     }
 
     // MARK: - Delete confirmation

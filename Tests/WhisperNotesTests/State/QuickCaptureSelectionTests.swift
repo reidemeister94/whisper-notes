@@ -45,4 +45,24 @@ final class QuickCaptureSelectionTests {
 
         #expect(appState.selectedTranscription?.title == "Call")
     }
+
+    /// A quick capture while a tag and a search narrow the list leaves them as they are, though the list hides it.
+    @Test func aQuickCaptureLeavesTheListAsItWas() throws {
+        let tag = appState.createTag(name: "Work", color: "#0A84FF")
+        let edited = try #require(appState.createTranscription(
+            title: "Plan", content: "Draft", folderId: nil, duration: 0, audioFilename: nil
+        ))
+        appState.addTag(tag, toNotes: [edited])
+        appState.sidebarSelection = .tag(tag.id)
+        appState.searchText = "plan"
+        appState.selectedNoteIds = [edited]
+
+        capture.toggle()
+        capture.toggle()
+
+        #expect(appState.transcriptions.count == 2)
+        #expect(appState.sidebarSelection == .tag(tag.id))
+        #expect(appState.searchText == "plan")
+        #expect(appState.selectedNoteIds == [edited])
+    }
 }

@@ -54,14 +54,16 @@ final class AppStatePersistenceTests {
         #expect(try markdownFiles().count == 1)
     }
 
-    @Test func renamingAFolderKeepsItsNotesWhenTheNewNameIsTaken() throws {
+    /// A taken name is refused, so the two folders' notes never mix in one directory.
+    @Test func renamingAFolderToATakenNameLeavesItsNotesWhereTheyAre() throws {
         let work = appState.createFolder(name: "Work")
         let job = appState.createFolder(name: "Job")
         appState.createTranscription(title: "A", content: "x", folderId: work.id, duration: 0, audioFilename: nil)
         appState.createTranscription(title: "B", content: "x", folderId: job.id, duration: 0, audioFilename: nil)
         appState.renameFolder(work, to: "Job")
-        #expect(try markdownFiles().count == 2)
-        #expect(try markdownFiles().allSatisfy { $0.hasPrefix("Job/") })
+        #expect(appState.errorMessage != nil)
+        #expect(try markdownFiles().filter { $0.hasPrefix("Work/") }.count == 1)
+        #expect(try markdownFiles().filter { $0.hasPrefix("Job/") }.count == 1)
     }
 
     private func markdownFiles() throws -> [String] {

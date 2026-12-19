@@ -138,6 +138,60 @@ final class AppStateSelectionTests {
         #expect(appState.selectedNoteIds == [a])
     }
 
+    // MARK: - A new note
+
+    private func expectTheListShowsTheSelection() {
+        let listed = Set(appState.filteredTranscriptions.map(\.id))
+        #expect(!appState.selectedNoteIds.isEmpty)
+        #expect(appState.selectedNoteIds.isSubset(of: listed))
+    }
+
+    /// An import while a tag, Favorites or a search is shown: the new note is selected, so the list must show it.
+    @Test func aNewNoteHiddenByATagOrFavoritesShowsAllNotes() throws {
+        let tag = appState.createTag(name: "Work", color: "#0A84FF")
+        appState.sidebarSelection = .tag(tag.id)
+        let id = try note("Imported")
+        #expect(appState.sidebarSelection == .all)
+        #expect(appState.selectedNoteIds == [id])
+        expectTheListShowsTheSelection()
+
+        appState.sidebarSelection = .favorites
+        try note("Another")
+        #expect(appState.sidebarSelection == .all)
+        expectTheListShowsTheSelection()
+    }
+
+    @Test func aNewNoteTheSearchHidesClearsTheSearch() throws {
+        try note("Budget")
+        appState.searchText = "budget"
+
+        try note("Recording 2026-12-19 10:00")
+
+        #expect(appState.searchText.isEmpty)
+        expectTheListShowsTheSelection()
+    }
+
+    @Test func aNewNoteTheSearchFindsKeepsTheSearch() throws {
+        appState.searchText = "budget"
+
+        try note("Budget call")
+
+        #expect(appState.searchText == "budget")
+        expectTheListShowsTheSelection()
+    }
+
+    /// A take saved from the sheet into a folder opens that folder, as before.
+    @Test func aNewNoteInAFolderOpensTheFolder() throws {
+        let work = appState.createFolder(name: "Work").id
+        let tag = appState.createTag(name: "Later", color: "#0A84FF")
+        appState.sidebarSelection = .tag(tag.id)
+
+        try note("Call", folder: work)
+
+        #expect(appState.sidebarSelection == .folder(work))
+        expectTheListShowsTheSelection()
+    }
+
     // MARK: - Delete
 
     @Test func deleteAsksOnceForTheWholeSelection() throws {

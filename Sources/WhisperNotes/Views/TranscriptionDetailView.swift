@@ -27,6 +27,9 @@ struct TranscriptionDetailView: View {
                 .padding(.top, 8)
                 // Read-only until the text arrives, so no typing can be overwritten by it.
                 .disabled(state.isAwaitingText(transcription.id))
+                // One text view per note: a shared one kept the last note's typing in its undo stack, and Cmd+Z after
+                // switching replayed it on the new note's text.
+                .id(transcription.id)
         }
         // A sibling of the editor, never its ancestor: the bar handles Space only while it has focus itself.
         .safeAreaInset(edge: .bottom) {

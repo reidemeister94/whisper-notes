@@ -18,6 +18,8 @@ public struct AppCommands: Commands {
                 state.startNewRecording()
             }
             .keyboardShortcut("n", modifiers: [.command])
+            // Its sheet cannot appear over another one; a take without it would run unseen.
+            .disabled(!state.canShowRecordingSheet)
 
             Button("New Folder") {
                 MainWindow.show(openWindow)
