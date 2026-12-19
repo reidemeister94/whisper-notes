@@ -24,6 +24,10 @@ extension AppState {
         }
     }
 
+    func removeTag(_ tag: Tag, fromNotes ids: Set<UUID>) {
+        updateNotes(ids) { $0.tags.removeAll { $0.id == tag.id } }
+    }
+
     /// Cmd+D. Like Finder's tags: favorites all of them unless every one already is.
     public func toggleFavoriteSelected() {
         toggleFavorite(selectedNoteIds)

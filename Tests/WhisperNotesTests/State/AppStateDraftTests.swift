@@ -34,6 +34,28 @@ final class AppStateDraftTests {
         #expect(appState.selectedTranscriptionId == b.id)
     }
 
+    /// A view passes the note it rendered; text that arrived since (a transcription result) must survive.
+    @Test func tagFavoriteAndMoveChangeOnlyTheirFieldOfTheStoredNote() throws {
+        let tag = appState.createTag(name: "T", color: "#FF453A")
+        let folder = appState.createFolder(name: "F")
+        appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
+        let rendered = try #require(appState.transcriptions.first)
+        var arrived = rendered
+        arrived.content = "the transcript"
+        appState.updateTranscription(arrived)
+
+        appState.addTag(tag, to: rendered)
+        appState.toggleFavorite(rendered)
+        appState.moveTranscriptionToFolder(rendered, folderId: folder.id)
+        appState.removeTag(tag, from: rendered)
+
+        let stored = try #require(appState.transcriptions.first)
+        #expect(stored.content == "the transcript")
+        #expect(stored.isFavorite)
+        #expect(stored.folderId == folder.id)
+        #expect(stored.tags.isEmpty)
+    }
+
     @Test func sidebarChangeHidingTheSelectedNoteDeselectsIt() throws {
         let folder = appState.createFolder(name: "F")
         appState.createTranscription(title: "A", content: "", folderId: nil, duration: 0, audioFilename: nil)
