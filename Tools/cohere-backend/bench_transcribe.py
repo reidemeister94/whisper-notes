@@ -15,7 +15,6 @@ import math
 import os
 import platform
 import random
-import re
 import statistics
 import subprocess
 import sys
@@ -25,6 +24,8 @@ import wave
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import IO, Any
+
+from scoring import word_error_rate, words
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "Sources/WhisperNotes/Resources/CohereBackend/cohere_transcribe.py"
@@ -46,26 +47,6 @@ LONG_TEXT = (
     "Infine, la prossima volta proviamo a iniziare puntuali, così finiamo prima e "
     "abbiamo più tempo per le domande e per le proposte di tutti."
 )
-
-
-def words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
-
-
-def word_error_rate(reference: str, hypothesis: str) -> float | None:
-    """Word-level edit distance divided by the reference length; None without reference."""
-    ref, hyp = words(reference), words(hypothesis)
-    if not ref:
-        return None
-    row = list(range(len(hyp) + 1))
-    for i, ref_word in enumerate(ref, 1):
-        previous, row[0] = row[0], i
-        for j, hyp_word in enumerate(hyp, 1):
-            previous, row[j] = (
-                row[j],
-                min(row[j] + 1, row[j - 1] + 1, previous + (ref_word != hyp_word)),
-            )
-    return row[-1] / len(ref)
 
 
 def write_wav(path: Path, samples: list[int]) -> None:

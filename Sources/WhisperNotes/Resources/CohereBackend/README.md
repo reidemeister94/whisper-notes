@@ -80,6 +80,8 @@ cd Tools/cohere-backend
 uv run pytest                                   # no model needed
 WHISPER_NOTES_COHERE_PYTHON=<venv>/bin/python uv run pytest tests/test_integration.py
 uv run python bench_transcribe.py --fixtures [file.wav ...] [--json runs/<date>.json]
+uv run python eval_accuracy.py [--model ID] [--verbatim] [--script PATH] [--extra JSON]
+uv run python eval_accuracy.py --compare baselines/fleurs-it-v1-clean.json <new>.json
 ```
 
 The benchmark drives this script in both modes with the Python of `--python` (default
@@ -89,3 +91,31 @@ words and word error rate. A WAV with a sibling `.txt` is scored against it. `--
 adds Italian speech made with `say -v Alice` and pink noise that must give no text.
 `--script` drives another copy of the script, for example the one on `main`, in one-shot
 mode. The JSON file holds every run and the transcribed texts.
+
+The benchmark measures speed on synthetic voices; the accuracy evaluation scores real human
+speech. It uses 150 recordings of the FLEURS Italian test set (CC BY 4.0, read Wikipedia
+sentences, about 37 minutes) and three clips of 2, 5 and 8 minutes made by joining further
+recordings, so the model's 35 s pieces cut sentences in half. The first run downloads the
+658 MB archive from a pinned revision, keeps only those recordings and stores them, about
+100 MB, in `~/.cache/whisper-notes-eval`. Each run sends every file to one warm worker and
+writes a JSON file (default `~/.cache/whisper-notes-eval/runs/<time>.json`) with every text,
+the word and character error rates, the real-time factor and the worker's peak memory. It
+prints the rates per group and the worst utterances with the words that differ.
+
+Both texts are normalized before scoring: lower case, punctuation removed, apostrophes split
+words ("l'auto" is "l auto"), accents kept ("è" is not "e"), thousands separators dropped
+("10.000" is "10000"), and a number written as one word becomes digits ("sessanta" and "60"
+match; "un", "uno" and "una" stay words). `scoring.py` lists every rule. `--compare` scores
+two files again with the current rules, prints the rates side by side and lists each
+utterance whose text changed, with the words that changed. `--extra '{"context": "..."}'`
+adds fields to every request, to try a request option the worker does not know yet.
+
+`baselines/fleurs-it-v1-clean.json` is the result for `mlx-audio` 0.6.12 in clean mode, on
+an M4 Pro on 2026-12-19: WER 0.78% on the short recordings and 1.75% on the long clips (1.05%
+overall, 5,258 words), CER 0.34%, real-time factor 0.019 (52 minutes in 59 s), peak 4.7 GB.
+Most errors are foreign names ("Martelly" written "Martelli"). No error in the long clips
+falls where two 35 s pieces meet: their higher rate comes from their sentences, such as "$"
+in the reference that the model writes as "dollari". The 8-bit model (`--model
+mlx-community/cohere-transcribe-2.0-8bit`) changed 3 of 153 texts (WER 1.08%) at the same
+speed with a 3.0 GB peak. Read speech near 1% is close to the ceiling: the set catches
+regressions, but it does not stand for dictation with English technical terms.

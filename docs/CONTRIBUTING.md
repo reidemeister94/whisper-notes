@@ -86,9 +86,21 @@ uv run pytest            # no model needed; the two integration tests skip thems
 uv run ruff check .
 WHISPER_NOTES_COHERE_PYTHON="$TMPDIR/wn-backend/venv/bin/python" uv run pytest tests/test_integration.py
 uv run python bench_transcribe.py --fixtures --json "$TMPDIR/bench.json"
+uv run python eval_accuracy.py --json "$TMPDIR/eval.json"
+uv run python eval_accuracy.py --compare baselines/fleurs-it-v1-clean.json "$TMPDIR/eval.json"
 ```
 
 The tests import `cohere_transcribe.py` straight from the app's resource folder. They turn off Python bytecode, because SwiftPM copies that folder whole into the app and a stray `__pycache__` would ship with it. The [backend README](../Sources/WhisperNotes/Resources/CohereBackend/README.md) describes what the benchmark reports.
+
+`eval_accuracy.py` measures accuracy on real Italian speech, a fixed subset of the FLEURS test set that its first run downloads into `~/.cache/whisper-notes-eval`. A full run takes about a minute on an M4 Pro and prints the word error rate (WER) and character error rate per group, the real-time factor and the worst utterances. To judge an engine change, run it once on each side and compare the two files. For example, to see whether a branch in another worktree changes the texts:
+
+```bash
+uv run python eval_accuracy.py --json "$TMPDIR/main.json"
+uv run python eval_accuracy.py --script ../../../other-worktree/Sources/WhisperNotes/Resources/CohereBackend/cohere_transcribe.py --json "$TMPDIR/branch.json"
+uv run python eval_accuracy.py --compare "$TMPDIR/main.json" "$TMPDIR/branch.json"
+```
+
+The comparison lists every utterance whose text changed, with the words before and after. The engine is deterministic, so two runs of the same code give the same texts, and any change in the list comes from the change under test. `--model` tries other weights, `--verbatim` the verbatim mode, and `--extra '{"field": "value"}'` adds a field to every request. Times depend on the machine and on what else runs on the GPU: compare them only between runs on the same Mac.
 
 ### The recording smoke test
 
@@ -155,7 +167,7 @@ The backend dependencies live in `Sources/WhisperNotes/Resources/CohereBackend`.
    ```
 
    The deployment target matters: without it, uv may pick wheels that need a newer macOS than the app's minimum, as `mlx` 0.33 does.
-3. Build a fresh venv in a temporary home and run the backend tests, the integration tests and the benchmark against it, as shown above. Compare the benchmark JSON with the previous run: the texts should match and the times should not get worse.
+3. Build a fresh venv in a temporary home and run the backend tests, the integration tests, the benchmark and the accuracy evaluation against it, as shown above. Compare the benchmark JSON with the previous run, and the evaluation with `baselines/fleurs-it-v1-clean.json`: the texts should match or improve and the times should not get worse.
 4. Commit both files. The app compares the hash of the bundled `requirements.txt` with the stamp in each user's venv. After the update, every user sees "The transcription backend is out of date. Run Setup in Settings." until they run setup again.
 
 To change the model itself, change `DEFAULT_MODEL_ID` in `cohere_transcribe.py` and update the model facts in the README and the backend README.
