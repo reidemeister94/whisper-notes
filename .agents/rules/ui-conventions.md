@@ -19,6 +19,7 @@ Keyboard shortcuts (defined in `AppCommands.swift`):
 | Cmd+S | Save the note's edits now (File > Save) |
 | Cmd+A | Select every note in the list; in a text field it selects text, because the field answers first |
 | Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count. Pressed while a text field or the editor has focus, Cmd+Delete deletes to the start of the line instead (`DeleteCommand`), because a menu shortcut runs before the field sees the key |
+| Cmd+C in the list | Copy the selected notes' text, in list order with a blank line between (also Copy Text in the context menu and the multiple-selection pane); a focused field copies its own selection |
 | Cmd+F | Focus the toolbar search field (macOS 15+; on 14 it does nothing) |
 | Cmd+D | Favorite the selected notes; unfavorite only when all are favorites |
 | Cmd+Shift+I | Import Audio |

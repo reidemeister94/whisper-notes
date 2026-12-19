@@ -109,10 +109,7 @@ struct TranscriptionDetailView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Copy Text") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(draft.content, forType: .string)
-            }
+            Button("Copy Text") { NoteActions.copy(draft.content) }
             MoveToFolderMenu(ids: [transcription.id])
             ShowInFinderButton(ids: [transcription.id])
             Button("Transcribe Again\u{2026}") {

@@ -31,6 +31,18 @@ final class AppStateSelectionTests {
         return files.filter { $0.hasSuffix(".md") }.sorted()
     }
 
+    // MARK: - Copy
+
+    /// Cmd+C in the list and Copy Text: the texts in list order, newest first, the edited one as typed.
+    @Test func copiedTextJoinsTheSelectedNotesWithTheEditorsUnsavedText() throws {
+        try note("Other", content: "not selected")
+        let older = try note("Older", content: "first")
+        let newer = try note("Newer", content: "second")
+        appState.draftContent = "second, edited"
+
+        #expect(appState.copiedText(of: [older, newer]) == "second, edited\n\nfirst")
+    }
+
     // MARK: - Selection model
 
     @Test func oneSelectedNoteIsTheEditedNoteAndSeveralAreNot() throws {
