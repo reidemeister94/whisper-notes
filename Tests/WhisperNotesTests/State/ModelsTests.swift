@@ -123,3 +123,10 @@ struct ModelsTests {
         #expect(SidebarSelection.all != SidebarSelection.favorites)
     }
 }
+
+struct TagColorNameTests {
+    @Test func everyPresetHasAName() {
+        #expect(Tag.presetColors.map(Tag.colorName) == ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Purple", "Gray"])
+        #expect(Tag.colorName("#123456") == "#123456")
+    }
+}

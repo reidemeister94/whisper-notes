@@ -97,8 +97,9 @@ struct SidebarView: View {
                                 Button {
                                     newTagColor = color
                                 } label: {
+                                    // The name is what VoiceOver reads; the swatch is the icon.
                                     Label(
-                                        color == newTagColor ? "Selected" : "",
+                                        Tag.colorName(color),
                                         systemImage: color == newTagColor ? "checkmark.circle.fill" : "circle.fill"
                                     )
                                 }
@@ -112,6 +113,7 @@ struct SidebarView: View {
                         .menuStyle(.borderlessButton)
                         .frame(width: 24)
                         .accessibilityLabel("Tag color")
+                        .accessibilityValue(Tag.colorName(newTagColor))
                         .accessibilityHint("Choose a color for the new tag")
                     }
                 }

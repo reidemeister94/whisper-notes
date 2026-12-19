@@ -85,7 +85,10 @@ struct TranscriptionDetailView: View {
             Button {
                 state.toggleFavorite(transcription)
             } label: {
-                Label("Favorite", systemImage: transcription.isFavorite ? "star.fill" : "star")
+                Label(
+                    transcription.isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                    systemImage: transcription.isFavorite ? "star.fill" : "star"
+                )
             }
             .help(transcription.isFavorite ? "Remove from Favorites (\u{2318}D)" : "Add to Favorites (\u{2318}D)")
 

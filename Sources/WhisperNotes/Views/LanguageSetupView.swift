@@ -58,7 +58,7 @@ public struct LanguageSetupView: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.tertiary)
                     .font(.caption)
-                TextField("Search languages...", text: $searchText)
+                TextField("Search languages\u{2026}", text: $searchText)
                     .textFieldStyle(.plain)
                     .font(.callout)
             }

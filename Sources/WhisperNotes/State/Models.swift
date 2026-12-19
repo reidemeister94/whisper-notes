@@ -62,6 +62,13 @@ public struct Tag: Identifiable, Hashable {
         "#FF453A", "#FF9F0A", "#FFD60A", "#30D158",
         "#0A84FF", "#5E5CE6", "#BF5AF2", "#8E8E93",
     ]
+
+    private static let colorNames = ["Red", "Orange", "Yellow", "Green", "Blue", "Indigo", "Purple", "Gray"]
+
+    /// The preset's name, for the color menu and VoiceOver; a color from elsewhere reads as its hex value.
+    static func colorName(_ hex: String) -> String {
+        presetColors.firstIndex(of: hex).map { colorNames[$0] } ?? hex
+    }
 }
 
 extension Transcription {

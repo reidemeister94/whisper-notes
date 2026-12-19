@@ -95,8 +95,9 @@ struct TranscriptionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(transcription.title)
+                Text(transcription.title.isEmpty ? "Untitled" : transcription.title)
                     .font(.headline)
+                    .foregroundStyle(transcription.title.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 TranscriptionRowBadge(note: transcription)
