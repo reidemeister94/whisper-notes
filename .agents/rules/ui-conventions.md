@@ -40,7 +40,7 @@ Recording UI:
 - `RecordingPanel` draws the sheet from plain values (`TakeDisplay`), so the screenshot suite can show it mid-take without a microphone.
 - A take is saved with the sheet's title, folder and language when a sheet is on screen at save time, whoever started or stopped it; a new-folder name still being typed is created then. With no sheet it gets a dated title, no folder and the default language.
 - Everything after stop goes through `QuickCapture`'s one save, for Stop from any entry point and for an interrupted recording. The sheet closes at once; the note shows the transcription state.
-- The sheet cannot be dismissed while recording; if it disappears anyway, `QuickCapture` stops and saves.
+- The sheet cannot be dismissed while recording, and Esc does nothing then (Cancel takes Esc only when idle), because Esc is pressed by reflex and would discard a short take; if the sheet disappears anyway, `QuickCapture` stops and saves.
 - While the microphone prompt is open the record control is dimmed, says so, and presses do nothing.
 - The live preview text under the controls is a draft in secondary style; it must never delay Stop.
 - When the speech model is not ready the sheet says so with "Open Settings" and still records.

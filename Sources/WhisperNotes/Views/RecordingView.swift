@@ -33,7 +33,7 @@ struct RecordingView: View {
             onToggle: { capture.toggle() },
             onCancel: cancel
         )
-        // Esc and the window's close do nothing while recording: Stop saves, Cancel discards.
+        // Esc and the window's close do nothing while recording: Stop saves, a click on Cancel discards.
         .interactiveDismissDisabled(recorder.isRecording)
         .confirmationDialog("Discard this recording?", isPresented: $confirmsDiscard) {
             Button("Discard", role: .destructive) { discard() }
@@ -69,6 +69,11 @@ struct TakeDisplay {
     var isWaiting = false
     var problem: String?
     var backend: BackendStatus = .ready
+
+    /// Esc is pressed by reflex, to leave a field; while recording it would discard a short take with no question.
+    var cancelShortcut: KeyboardShortcut? {
+        isRecording ? nil : .cancelAction
+    }
 }
 
 struct RecordingPanel: View {
@@ -122,7 +127,7 @@ struct RecordingPanel: View {
     private var footer: some View {
         HStack {
             Button("Cancel", role: .cancel, action: onCancel)
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(take.cancelShortcut)
             Spacer()
             Button(action: onToggle) {
                 Label(take.isRecording ? "Stop and Save" : "Record", systemImage: take.isRecording ? "stop.fill" : "mic.fill")
