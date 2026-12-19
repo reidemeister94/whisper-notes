@@ -51,7 +51,7 @@ private struct QuickCaptureMenuContent: View {
         switch capture.status {
         case .recording: "Recording \(capture.recorder.formatTime(capture.recorder.elapsedTime))"
         case .transcribing: "Transcribing\u{2026}"
-        case .idle: state.backendStatus.isReady ? "Ready" : "Speech model not installed"
+        case .idle: state.backendStatus.menuLabel
         }
     }
 
@@ -64,7 +64,8 @@ private struct QuickCaptureMenuContent: View {
             capture.toggle()
         }
         if capture.status != .recording, !state.backendStatus.isReady {
-            SettingsLink { Text("Install the Speech Model\u{2026}") }
+            // One label for every state: it may need a download, an update, or be installing already.
+            SettingsLink { Text("Open Speech Model Settings\u{2026}") }
         }
         if let note = capture.lastTranscribedNote {
             Divider()
@@ -97,6 +98,19 @@ enum MainWindow {
             window.makeKeyAndOrderFront(nil)
         } else {
             openWindow(id: QuickCaptureMenu.mainWindowID)
+        }
+    }
+}
+
+extension BackendStatus {
+    /// The menu's status line when no take runs: what the speech model needs, in a few words.
+    var menuLabel: String {
+        switch self {
+        case .ready: "Ready"
+        case .notInstalled: "Speech model not installed"
+        case .outdated: "Speech model needs an update"
+        case .settingUp: "Installing the speech model\u{2026}"
+        case .scriptMissing: "Speech components missing"
         }
     }
 }
