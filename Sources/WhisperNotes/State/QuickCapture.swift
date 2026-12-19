@@ -214,7 +214,13 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         let title = sheet.map { $0.title.isEmpty ? "Untitled Recording" : $0.title } ?? TakeOptions.title(at: Date())
         sheet?.commitNewFolder(in: appState)
         let isQuickCapture = sheet == nil
+        // Saving selects the new note; a quick capture comes from anywhere, often while typing in another note, so
+        // the editor stays where the user is. The selection change has already saved that note's draft.
+        let selection = appState.selectedNoteIds
         appState.saveRecording(recording, title: title, folderId: sheet?.folderId, language: sheet?.language)
+        if isQuickCapture {
+            appState.selectedNoteIds = selection
+        }
         guard let id = appState.transcriptions.first(where: { $0.audioFilename == recording.url.lastPathComponent })?.id else {
             captureProblem = appState.errorMessage ?? "The recording could not be saved."
             return
