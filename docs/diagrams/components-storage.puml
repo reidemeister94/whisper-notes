@@ -3,7 +3,7 @@
 !include c4.iuml
 
 Container_Boundary(app, "App") {
-    Component(state, "AppState", "ObservableObject, main actor", "Every change of a note, folder or tag; +NotesFolder, +Tags, +FolderNaming")
+    Component(state, "AppState", "ObservableObject, main actor", "Every change of a note, folder or tag; +ListUpdates, +NotesFolder, +Tags, +FolderNaming")
     Component(database, "Database", "SQLite C API", "Tables, migrations, audio folder path")
     Component(folder, "NotesFolder", "Foundation", "Layout of the notes folder, rebuild")
     Component(compressor, "AudioCompressor", "AVAudioFile, serial queue", "WAV to AAC, one note at a time")
@@ -15,7 +15,7 @@ System_Ext(notes, "Notes folder", ".md and .m4a")
 
 Rel(state, database, "1. Writes")
 Rel(state, folder, "2. Exports, if the write succeeded")
-Rel(state, compressor, "3. Encodes missing audio copies")
+Rel(state, compressor, "3. Encodes missing audio copies; at launch, one job checks them all")
 Rel(state, recovery, "At launch, for WAVs no note references")
 Rel(database, db, "SQL")
 Rel(database, audio, "Deletes a note's WAV")
