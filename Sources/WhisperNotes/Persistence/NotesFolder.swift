@@ -259,6 +259,12 @@ struct NotesFolder {
         "\(safeName(transcription.title)).\(pathExtension)"
     }
 
+    /// Two folder names with the same key share one directory: the export drops the characters a file name cannot
+    /// hold, and the notes folder's volume ignores letter case and Unicode normalization (APFS by default), not accents.
+    static func directoryKey(_ folderName: String) -> String {
+        safeName(folderName).precomposedStringWithCanonicalMapping.folding(options: .caseInsensitive, locale: nil)
+    }
+
     private func categoryURL(_ folderName: String?) -> URL {
         if let folderName, !folderName.isEmpty {
             return baseURL.appendingPathComponent(Self.safeName(folderName), isDirectory: true)

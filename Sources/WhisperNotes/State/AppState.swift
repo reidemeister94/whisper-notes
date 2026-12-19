@@ -328,41 +328,6 @@ public final class AppState: ObservableObject {
         toggleFavorite([t.id])
     }
 
-    // MARK: - Folder CRUD
-
-    @discardableResult
-    public func createFolder(name: String) -> Folder {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(200))
-        let finalName = safeName.isEmpty ? "New Folder" : safeName
-        let f = Folder(id: UUID(), name: finalName, sortOrder: folders.count, createdAt: Date())
-        guard persist({ try db.insertFolder(f) }) else { return f }
-        notesFolder.createFolderDir(finalName)
-        reload()
-        return f
-    }
-
-    func renameFolder(_ folder: Folder, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(200))
-        guard !safeName.isEmpty else { return }
-        let oldName = folder.name
-        var updated = folder
-        updated.name = safeName
-        guard persist({ try db.updateFolder(updated) }) else { return }
-        notesFolder.renameFolderDir(from: oldName, to: safeName, notes: transcriptions.filter { $0.folderId == folder.id })
-        reload()
-    }
-
-    func deleteFolder(_ folder: Folder) {
-        guard persist({ try db.deleteFolder(folder.id) }) else { return }
-        notesFolder.deleteFolderDir(folder.name, notes: transcriptions.filter { $0.folderId == folder.id })
-        if sidebarSelection == .folder(folder.id) {
-            sidebarSelection = .all
-        }
-        reload()
-    }
-
     // MARK: - Tag CRUD
 
     @discardableResult
