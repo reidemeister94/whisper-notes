@@ -95,10 +95,12 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     private let defaults: UserDefaults?
     private let play: (QuickCaptureCue) -> Void
     private let copy: (String) -> Void
+    private let clipboardChanges: () -> Int
     /// The options of the sheet on screen, if any.
     private var sheet: TakeOptions?
-    /// Takes saved with no sheet whose text has not arrived yet; their text goes to the clipboard.
-    private var awaitingText: Set<UUID> = []
+    /// Takes saved with no sheet whose text has not arrived yet, with the clipboard's change count at Stop: their
+    /// text goes to the clipboard only if nothing else was copied since.
+    private var awaitingText: [UUID: Int] = [:]
     private var subscriptions: Set<AnyCancellable> = []
     private var hotKey: GlobalHotKey?
 
@@ -107,13 +109,15 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
         defaults: UserDefaults?,
         recorder: Recorder,
         play: @escaping (QuickCaptureCue) -> Void = QuickCaptureFeedback.play,
-        copy: @escaping (String) -> Void = QuickCaptureFeedback.copy
+        copy: @escaping (String) -> Void = QuickCaptureFeedback.copy,
+        clipboardChanges: @escaping () -> Int = QuickCaptureFeedback.clipboardChanges
     ) {
         self.appState = appState
         self.defaults = defaults
         self.recorder = recorder
         self.play = play
         self.copy = copy
+        self.clipboardChanges = clipboardChanges
         shortcut = HotKeyShortcut.decode(defaults?.data(forKey: "quickCaptureShortcut"))
         copiesText = defaults?.object(forKey: "copyQuickCaptureText") as? Bool ?? true
         observe()
@@ -226,7 +230,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
             return
         }
         if isQuickCapture {
-            awaitingText.insert(id)
+            awaitingText[id] = clipboardChanges()
             settle(appState.transcriptionStates)
         }
     }
@@ -248,13 +252,25 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     /// Reads `states` rather than `appState.transcriptionStates`: `@Published` reports a change before storing it.
     /// The note's text is stored before its state clears, so it is already readable here.
     private func settle(_ states: [UUID: NoteTranscriptionState]) {
-        for id in awaitingText where states[id] != .transcribing {
-            awaitingText.remove(id)
+        for (id, changesAtStop) in awaitingText where states[id] != .transcribing {
+            awaitingText[id] = nil
             if case let .failed(message) = states[id] {
                 captureProblem = "Saved without text: \(message)"
             } else if copiesText, let text = appState.transcriptions.first(where: { $0.id == id })?.content, !text.isEmpty {
-                copy(text)
+                copyIfUnchanged(text, since: changesAtStop)
             }
+        }
+    }
+
+    /// A long take's text arrives many seconds after Stop; replacing what the user copied meanwhile would lose it.
+    /// The text stays in the note and in the menu's Copy Text.
+    private func copyIfUnchanged(_ text: String, since changesAtStop: Int) {
+        guard clipboardChanges() == changesAtStop else { return }
+        copy(text)
+        // This copy is the app's own, so other takes waiting since the same moment still count it as unchanged.
+        let now = clipboardChanges()
+        for (id, changes) in awaitingText where changes == changesAtStop {
+            awaitingText[id] = now
         }
     }
 
@@ -286,6 +302,10 @@ enum QuickCaptureFeedback {
         case .failure: "Basso"
         }
         NSSound(named: name)?.play()
+    }
+
+    static func clipboardChanges() -> Int {
+        NSPasteboard.general.changeCount
     }
 
     static func copy(_ text: String) {

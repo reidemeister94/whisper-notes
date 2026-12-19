@@ -103,7 +103,8 @@ final class QuickCaptureTests {
             recorder: FakeRecorder(directory: state.db.audioDirectory),
             // Weak, not unowned: a test that fails early ends while its transcription still runs and calls these.
             play: { [weak self] in self?.cues.append($0) },
-            copy: { [weak self] in self?.copied.append($0) }
+            copy: { [weak self] in self?.copied.append($0) },
+            clipboardChanges: { 0 }
         )
     }
 

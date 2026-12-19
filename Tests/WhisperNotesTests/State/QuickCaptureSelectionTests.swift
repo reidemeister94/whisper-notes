@@ -15,7 +15,7 @@ final class QuickCaptureSelectionTests {
         appState = try AppStateTranscriptionTests.makeAppState(in: temp, workers: workers, stamp: .matching)
         capture = QuickCapture(
             appState: appState, defaults: nil, recorder: FakeRecorder(directory: appState.db.audioDirectory),
-            play: { _ in }, copy: { _ in }
+            play: { _ in }, copy: { _ in }, clipboardChanges: { 0 }
         )
     }
 
