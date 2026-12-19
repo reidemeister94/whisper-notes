@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// Compact player for a note's audio. A new `url` stops the old file and opens the new one; leaving the view stops it.
-/// A missing file shows the bar disabled.
+/// A missing file shows the bar disabled. The note's view owns `playback`, so its text can play from a word.
 struct AudioPlayerBar: View {
     let url: URL?
-    @StateObject private var playback = AudioPlayback()
+    @ObservedObject var playback: AudioPlayback
+    var hasWordTimings = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -18,7 +19,7 @@ struct AudioPlayerBar: View {
                 Image(systemName: playback.status == .playing ? "pause.fill" : "play.fill")
                     .frame(width: 14)
             }
-            .help(playback.status == .playing ? "Pause (Space)" : "Play (Space)")
+            .help(playHelp)
             .accessibilityLabel(playback.status == .playing ? "Pause" : "Play")
 
             Text(AudioPlayback.timeLabel(playback.currentTime))
@@ -53,5 +54,10 @@ struct AudioPlayerBar: View {
         }
         .task(id: url) { await playback.load(url) }
         .onDisappear { playback.stop() }
+    }
+
+    private var playHelp: String {
+        let action = playback.status == .playing ? "Pause (Space)" : "Play (Space)"
+        return hasWordTimings ? action + ". Option-click a word in the text to play from it." : action
     }
 }

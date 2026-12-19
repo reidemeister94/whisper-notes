@@ -32,6 +32,14 @@ struct TranscriptionEngineIntegrationTests {
         #expect(CohereRecordingSmokeTest.transcription(first, matches: phrase))
         #expect(CohereRecordingSmokeTest.transcription(warm, matches: phrase))
         #expect(engine.isRunning) // the same worker served the load and both phrases
+
+        // A full pass also brings each word's time: the text's words, in order, within the audio.
+        let transcript = try await engine.transcript(audioURL: audio, language: "it", verbatim: false)
+        #expect(transcript.text == first)
+        #expect(transcript.words.map(\.text) == first.split(separator: " ").map(String.init))
+        let length = TranscriptionEngine.audioDuration(of: audio)
+        #expect(transcript.words.allSatisfy { $0.start >= 0 && $0.start < $0.end && $0.end <= length + 0.01 })
+        #expect(zip(transcript.words, transcript.words.dropFirst()).allSatisfy { $0.start <= $1.start })
     }
 
     @Test(.timeLimit(.minutes(5)))

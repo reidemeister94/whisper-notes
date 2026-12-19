@@ -21,6 +21,7 @@ Keyboard shortcuts (defined in `AppCommands.swift`):
 | Cmd+Delete, Delete in the list | Delete the selected notes, else the folder, after one confirmation with the count. Pressed while a text field or the editor has focus, Cmd+Delete deletes to the start of the line instead (`DeleteCommand`), because a menu shortcut runs before the field sees the key |
 | Cmd+C in the list | Copy the selected notes' text, in list order with a blank line between (also Copy Text in the context menu and the multiple-selection pane); a focused field copies its own selection |
 | Cmd+F | Focus the toolbar search field (macOS 15+; on 14 it does nothing) |
+| Cmd+Return | Play from Cursor: plays the note's audio from the word at the insertion point (Edit menu, a focused scene value from the detail view); disabled for a note without word timings or audio |
 | Cmd+D | Favorite the selected notes; unfavorite only when all are favorites |
 | Cmd+Shift+I | Import Audio |
 | Control+Shift+Space (global, set in Settings) | Start or stop a quick capture |
@@ -58,8 +59,10 @@ Settings UI:
 - Quick Capture: the paste toggle sits under the copy toggle and is disabled while copy is off, because it pastes from the clipboard. While it is on, the section shows the Accessibility state (allowed, not allowed, or lost after a rebuild with the remove-and-add-again steps) with "Open Accessibility Settings…", which opens Privacy & Security > Accessibility. The state is read again on appear and when the app becomes active, because macOS sends no notice when it changes.
 - Vocabulary rows save on Enter, on focus change and when the row disappears; an invalid edit returns to the saved value with the reason below the row.
 
-Player: `AudioPlayerBar` floats on glass at the foot of the note and handles Space only when the bar has focus, so a typed space stays a space.
+Player: `AudioPlayerBar` floats on glass at the foot of the note and handles Space only when the bar has focus, so a typed space stays a space. The note's view owns its `AudioPlayback` through `TranscriptSync`, so the text can drive it.
+
+Playing from the text (notes transcribed with word timings): a plain click places the insertion point as always. Option-click places it and plays from that word (after the click, so Option-drag still selects a block); the context menu's first item is "Play from Here" for the word under the pointer; Cmd+Return and the text view's VoiceOver action "Play from Here" play from the insertion point. A click just after a word plays that word; a typed word with no time plays the next timed word. While audio is loaded, the word at the playhead has a yellow background (the find highlight color), also when paused or scrubbed. The view scrolls to keep it visible only when the previous word was visible and nothing was typed for 3 s, so it never pulls the text away from the caret. The play button's tooltip mentions Option-click. A note without timings shows none of these and behaves as before.
 
 Menu bar: `MenuBarExtra` shows the capture state and problems (denied microphone, recorder error, backend not ready, a quick capture's text copied but not pasted and why) with a warning icon; the app keeps its Dock icon and stays alive when the window closes. The main `WindowGroup` has the id `"main"` so "Open WhisperNotes" reopens it.
 
-`TextEditor` exposes the selected text only from macOS 15; do not build features on the selection while the target is macOS 14.
+The note editor is an AppKit text view (`NoteTextEditor`), so its selection and clicks are available on macOS 14; SwiftUI's `TextEditor` exposes the selection only from macOS 15, so do not use it for features that need them.

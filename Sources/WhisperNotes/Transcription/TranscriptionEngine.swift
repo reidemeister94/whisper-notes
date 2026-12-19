@@ -107,14 +107,29 @@ final class TranscriptionEngine {
     func transcribe(
         audioURL: URL, language: String, verbatim: Bool, onProgress: TranscriptionProgressHandler? = nil
     ) async throws -> String {
+        try await run(audioURL: audioURL, language: language, verbatim: verbatim, timestamps: false, onProgress: onProgress).text
+    }
+
+    /// The text with the time of each word, for a note's full pass; the live preview needs only `transcribe`.
+    func transcript(
+        audioURL: URL, language: String, verbatim: Bool, onProgress: TranscriptionProgressHandler? = nil
+    ) async throws -> Transcript {
+        try await run(audioURL: audioURL, language: language, verbatim: verbatim, timestamps: true, onProgress: onProgress)
+    }
+
+    private func run(
+        audioURL: URL, language: String, verbatim: Bool, timestamps: Bool, onProgress: TranscriptionProgressHandler?
+    ) async throws -> Transcript {
         let request = WorkerRequest(
             op: "transcribe",
             audio: audioURL.path,
             language: language,
-            verbatim: verbatim
+            verbatim: verbatim,
+            timestamps: timestamps ? true : nil
         )
         let reply = try await enqueue(request, timeout: timeoutFloor + audioDuration(audioURL), onProgress: onProgress)
-        return reply.text ?? ""
+        let words = (reply.words ?? []).map { TimedWord(text: $0.w, start: $0.s, end: $0.e) }
+        return Transcript(text: reply.text ?? "", words: words)
     }
 
     /// Stops the worker and fails the request in flight and every queued one; a later request starts a new worker.
@@ -274,6 +289,7 @@ private struct WorkerRequest: Encodable {
     var audio: String?
     var language: String?
     var verbatim: Bool?
+    var timestamps: Bool?
 }
 
 private struct WorkerReply: Decodable {
@@ -284,4 +300,12 @@ private struct WorkerReply: Decodable {
     let event: String?
     let done: Int?
     let total: Int?
+    let words: [WireWord]?
+
+    /// The protocol's compact form of a timed word (README of CohereBackend).
+    struct WireWord: Decodable {
+        let w: String
+        let s: Double
+        let e: Double
+    }
 }

@@ -14,17 +14,20 @@ import cohere_transcribe as backend
 @dataclass
 class FakeModel:
     text: str = " ciao mondo "
+    words: list[tuple[str, float, float]] = field(default_factory=list)
     error: Exception | None = None
     progress: list[tuple[int, int]] = field(default_factory=list)
     calls: list[tuple[str, dict[str, object]]] = field(default_factory=list)
 
-    def transcribe(self, audio: str, *, on_progress: backend.Progress, **kwargs: object) -> str:
+    def transcribe(
+        self, audio: str, *, on_progress: backend.Progress, timestamps: bool, **kwargs: object
+    ) -> backend.Transcript:
         self.calls.append((audio, kwargs))
         for done, total in self.progress:
             on_progress(done, total)
         if self.error:
             raise self.error
-        return self.text
+        return backend.Transcript(self.text, self.words if timestamps else None)
 
 
 @dataclass
@@ -108,6 +111,7 @@ def test_missing_audio_is_an_error_and_does_not_load_the_model(tmp_path: Path) -
         ({"id": 4, "op": "transcribe"}, "Field 'audio' must be a string"),
         ({"id": 4, "op": "transcribe", "audio": "/a.wav", "language": 3}, "Field 'language'"),
         ({"id": 4, "op": "transcribe", "audio": "/a.wav", "verbatim": "yes"}, "Field 'verbatim'"),
+        ({"id": 4, "op": "transcribe", "audio": "/a.wav", "timestamps": 1}, "Field 'timestamps'"),
     ],
 )
 def test_bad_requests_get_an_error_and_the_worker_keeps_serving(
@@ -178,3 +182,27 @@ def test_progress_events_come_before_the_response(audio: Path) -> None:
 
 def test_blank_lines_are_ignored() -> None:
     assert run(["", "   ", {"id": 1, "op": "load"}], FakeLoader())[0]["id"] == 1
+
+
+def test_timestamps_add_compact_words_as_plain_json_numbers(audio: Path) -> None:
+    class Float64(float):
+        """Stands for numpy.float64, which the aligner returns among plain floats."""
+
+    words = [("ciao", Float64(0.12), 0.5), ("mondo,", 0.5, Float64(1.23456))]
+    loader = FakeLoader(model=FakeModel(words=words))
+    request = {"id": 1, "op": "transcribe", "audio": str(audio)}
+    plain, timed = run([request, {**request, "id": 2, "timestamps": True}], loader)
+    assert "words" not in plain
+    assert timed["text"] == "ciao mondo"
+    assert timed["words"] == [
+        {"w": "ciao", "s": 0.12, "e": 0.5},
+        {"w": "mondo,", "s": 0.5, "e": 1.235},
+    ]
+    assert all(type(value) is float for word in timed["words"] for value in (word["s"], word["e"]))
+
+
+def test_timestamps_on_silence_give_an_empty_word_list(audio: Path) -> None:
+    loader = FakeLoader(model=FakeModel(text=""))
+    request = {"id": 1, "op": "transcribe", "audio": str(audio), "timestamps": True}
+    [response] = run([request], loader)
+    assert response["text"] == "" and response["words"] == []

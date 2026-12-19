@@ -8,6 +8,7 @@ struct FakeRequest: Decodable {
     let audio: String?
     let language: String?
     let verbatim: Bool?
+    let timestamps: Bool?
 }
 
 /// Launches in-memory workers that answer like `cohere_transcribe.py --serve`, without a process or a model.
@@ -66,8 +67,16 @@ final class FakeWorker: WorkerProcess {
         Task { @MainActor in onLine(line) }
     }
 
+    /// With timestamps asked, each word of `text` is timed one second after the last: word i spans i ... i + 0.5.
     func answer(_ request: FakeRequest, text: String) {
-        emit(#"{"id": \#(request.id), "ok": true, "text": "\#(text)", "seconds": 0.1}"#)
+        guard request.timestamps == true else {
+            emit(#"{"id": \#(request.id), "ok": true, "text": "\#(text)", "seconds": 0.1}"#)
+            return
+        }
+        let words = text.split(separator: " ").enumerated()
+            .map { #"{"w": "\#($1)", "s": \#(Double($0)), "e": \#(Double($0) + 0.5)}"# }
+            .joined(separator: ", ")
+        emit(#"{"id": \#(request.id), "ok": true, "text": "\#(text)", "words": [\#(words)], "seconds": 0.1}"#)
     }
 
     func progress(_ request: FakeRequest, done: Int, total: Int) {

@@ -191,6 +191,7 @@ public final class AppState: ObservableObject {
         draftBase = note
         draftTitle = note?.title ?? ""
         draftContent = note?.content ?? ""
+        loadWordTimings(of: note)
     }
 
     private func scheduleAutosave() {
@@ -273,7 +274,8 @@ public final class AppState: ObservableObject {
         return t.id
     }
 
-    func updateTranscription(_ t: Transcription) {
+    /// `words`, given by a new transcription, replace the note's word timings in the same write.
+    func updateTranscription(_ t: Transcription, words: [TimedWord]? = nil) {
         let old = transcriptions.first { $0.id == t.id }
         let oldTitle = old?.title
         let oldFolderName = folderName(for: old?.folderId)
@@ -284,7 +286,7 @@ public final class AppState: ObservableObject {
         if updated.audioFilename != old?.audioFilename {
             updated.transcribedAt = nil
         }
-        guard persist({ try db.updateTranscription(updated) }) else { return }
+        guard persist({ try db.updateTranscription(updated, words: words) }) else { return }
 
         notesFolder.write(
             updated,

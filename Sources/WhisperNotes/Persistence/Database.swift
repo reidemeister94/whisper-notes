@@ -107,6 +107,7 @@ public final class Database {
           AND (title GLOB 'Recording [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]'
                OR title GLOB 'Recovered recording *');
         """,
+        wordTimingsMigration,
     ]
 
     var schemaVersion: Int {
@@ -371,8 +372,12 @@ public final class Database {
         }
     }
 
-    func updateTranscription(_ t: Transcription) throws {
-        try updateTranscriptions([t])
+    /// `words` replaces the note's word timings in the same transaction (a new transcription); nil keeps them.
+    func updateTranscription(_ t: Transcription, words: [TimedWord]? = nil) throws {
+        try transaction {
+            try writeUpdate(t)
+            if let words { try replaceWordTimings(noteId: t.id, words) }
+        }
     }
 
     /// All or none: a batch change never leaves some of the notes changed.

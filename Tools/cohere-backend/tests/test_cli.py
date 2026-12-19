@@ -55,9 +55,11 @@ def test_one_shot_prints_only_the_text(
     seen: dict[str, object] = {}
 
     class Model:
-        def transcribe(self, path: str, *, on_progress: object, **kwargs: object) -> str:
+        def transcribe(
+            self, path: str, *, on_progress: object, **kwargs: object
+        ) -> backend.Transcript:
             seen.update(kwargs, path=path)
-            return " testo \n"
+            return backend.Transcript(" testo \n")
 
     def loader(model_id: str, on_download: object) -> Model:
         seen["model_id"] = model_id
@@ -73,6 +75,7 @@ def test_one_shot_prints_only_the_text(
         "language": "de",
         "transcript_mode": "verbatim",
         "max_tokens": 512,
+        "timestamps": False,
         "model_id": "org/x",
     }
 

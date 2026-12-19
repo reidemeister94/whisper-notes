@@ -5,6 +5,7 @@ import SwiftUI
 public struct AppCommands: Commands {
     let state: AppState
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.playFromCursor) private var playFromCursor
 
     public init(state: AppState) {
         self.state = state
@@ -52,6 +53,13 @@ public struct AppCommands: Commands {
                 state.searchFocusTrigger += 1
             }
             .keyboardShortcut("f", modifiers: .command)
+        }
+
+        // Plays the note's audio from the word at the insertion point; enabled for a note with word timings.
+        CommandGroup(after: .textEditing) {
+            Button("Play from Cursor") { playFromCursor?() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(playFromCursor == nil)
         }
 
         CommandGroup(after: .toolbar) {

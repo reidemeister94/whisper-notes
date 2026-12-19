@@ -118,6 +118,20 @@ final class AudioPlayback: ObservableObject {
         refresh()
     }
 
+    /// Seeks and plays; does nothing while the file is not open yet.
+    func play(from time: TimeInterval) {
+        guard isReady else { return }
+        seek(to: time)
+        if status != .playing {
+            togglePlayPause()
+        }
+    }
+
+    /// The engine's clock read now, finer than the 200 ms `currentTime` the bar shows.
+    var playheadTime: TimeInterval {
+        engine?.currentTime ?? currentTime
+    }
+
     func skipBack() {
         seek(to: currentTime - Self.skipInterval)
     }
