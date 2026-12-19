@@ -30,6 +30,8 @@ public final class AppState: ObservableObject {
 
     /// The notes folded for search, kept between keystrokes.
     let searchIndex = SearchIndex()
+    /// The list's last notes and when the list rebuilds.
+    let noteFilter = NoteFilter()
 
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.
@@ -123,11 +125,10 @@ public final class AppState: ObservableObject {
         engine = TranscriptionEngine(launcher: backend.makeLauncher())
 
         reload()
-        prepareNotesFolder()
         observeDraft()
         observeEngine()
         stopBackgroundWorkOnTermination()
-        recoverInterruptedRecordings()
+        finishLaunch()
         resumeTranscriptions()
     }
 
@@ -155,10 +156,12 @@ public final class AppState: ObservableObject {
     }
 
     func reload() {
-        transcriptions = db.fetchTranscriptions()
-        folders = db.fetchFolders()
-        tags = db.fetchTags()
-        vocabulary = db.fetchVocabulary()
+        Signposts.interval("Reload") {
+            transcriptions = db.fetchTranscriptions()
+            folders = db.fetchFolders()
+            tags = db.fetchTags()
+            vocabulary = db.fetchVocabulary()
+        }
         // An unedited draft follows the stored note, so a later write (such as a transcription result) is not reverted.
         if !hasUnsavedDraft {
             loadDraft()
@@ -186,7 +189,7 @@ public final class AppState: ObservableObject {
         updateTranscription(note)
     }
 
-    private func loadDraft() {
+    func loadDraft() {
         let note = selectedTranscription
         draftBase = note
         draftTitle = note?.title ?? ""
@@ -269,7 +272,7 @@ public final class AppState: ObservableObject {
         guard persist({ try db.insertTranscription(t) }) else { return nil }
         notesFolder.write(t, folderName: folderName(for: folderId))
         exportAudio(of: [t])
-        reload()
+        applyInserted(t)
         showNewNote(t.id)
         return t.id
     }
@@ -286,7 +289,7 @@ public final class AppState: ObservableObject {
         if updated.audioFilename != old?.audioFilename {
             updated.transcribedAt = nil
         }
-        guard persist({ try db.updateTranscription(updated, words: words) }) else { return }
+        guard persist({ try Signposts.interval("Save note") { try db.updateTranscription(updated, words: words) } }) else { return }
 
         notesFolder.write(
             updated,
@@ -298,15 +301,14 @@ public final class AppState: ObservableObject {
         if updated.audioFilename != old?.audioFilename {
             exportAudio(of: [updated])
         }
-
-        reload()
+        applyUpdated([updated])
     }
 
     func deleteTranscription(_ t: Transcription) {
         deleteNotes([t.id])
     }
 
-    /// One transaction and one reload for any number of notes. Their recordings go with the rows; a note still
+    /// One transaction and one list update for any number of notes. Their recordings go with the rows; a note still
     /// importing or transcribing drops its result when it finds the note gone.
     func deleteNotes(_ ids: Set<UUID>) {
         // Read fresh: the autosave may have renamed a note since its id was captured.
@@ -319,7 +321,7 @@ public final class AppState: ObservableObject {
             draftBase = nil // discard edits to a note being deleted
         }
         selectedNoteIds.subtract(ids)
-        reload()
+        applyDeleted(ids)
     }
 
     /// The single-note actions take the note a view rendered but change only their field of the stored note, so

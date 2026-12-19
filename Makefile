@@ -1,5 +1,5 @@
-.PHONY: clean setup-dev-env install-tools build build-release test bench screenshots lint lint-fix format app-bundle \
-       diagrams fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
+.PHONY: clean setup-dev-env install-tools build build-release test bench library profile screenshots lint lint-fix format \
+       app-bundle diagrams fetch-tags changelog bump bump-version-minor bump-version-major bump-version-patch push-tag help
 
 VERSION := $(shell cat VERSION 2>/dev/null || echo "0.0.0")
 # Sets SDKROOT/TOOLCHAIN_DIR when only the Command Line Tools are installed; a no-op with Xcode.
@@ -22,6 +22,8 @@ help:
 	@echo "  build-release  Release build"
 	@echo "  test           Run all tests"
 	@echo "  bench          Run the opt-in benchmarks (release build)"
+	@echo "  library        Open the app on a generated library (NOTES=20000), never on your data"
+	@echo "  profile        Profile the app on that library (Instruments with Xcode, signposts and sample without)"
 	@echo "  screenshots    Render the README images into docs/images"
 	@echo "  diagrams       Render the changed diagrams in docs/diagrams to SVG"
 	@echo "  lint           Run SwiftLint"
@@ -59,9 +61,20 @@ build-release:
 test:
 	$(DEV_ENV) swift test
 
-# Release build for realistic timings; -enable-testing keeps @testable import working.
+# Release build for realistic timings; -enable-testing keeps @testable import working. One suite at a time, so no
+# suite times its work while another loads the machine.
 bench:
-	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --filter Benchmarks
+	WHISPER_NOTES_BENCH=1 $(DEV_ENV) swift test -c release -Xswiftc -enable-testing --no-parallel --filter Benchmarks
+
+# A generated library in a temp folder, for trying the app at scale and profiling it; your data is never opened.
+NOTES ?= 20000
+LIBRARY ?= $(or $(TMPDIR),/tmp/)whisper-notes-library-$(NOTES)
+
+library: app-bundle
+	WhisperNotes.app/Contents/MacOS/WhisperNotes --library "$(LIBRARY)" --notes $(NOTES)
+
+profile: app-bundle
+	Tools/profile "$(LIBRARY)" $(NOTES)
 
 # Renders the real views on demo data into docs/images; `make test` skips the suite.
 screenshots:

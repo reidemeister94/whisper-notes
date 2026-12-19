@@ -124,7 +124,20 @@ struct MultipleSelectionView: View {
     private var summary: String {
         let notes = state.selectedNotes
         let seconds = notes.reduce(0) { $0 + $1.duration }
-        let words = notes.reduce(0) { $0 + $1.content.split(whereSeparator: \.isWhitespace).count }
+        let words = notes.reduce(0) { $0 + Self.wordCount($1.content) }
         return "\(AudioPlayback.timeLabel(seconds)) of audio, \(words.formatted()) words."
+    }
+
+    /// Counts without making a substring per word: splitting every note took 200 ms with all 5,000 selected.
+    private static func wordCount(_ text: String) -> Int {
+        var count = 0
+        var inWord = false
+        for scalar in text.unicodeScalars {
+            // The Unicode property lookup is slow, and nearly every character is ASCII.
+            let isSpace = scalar.isASCII ? scalar == " " || (9 ... 13).contains(scalar.value) : scalar.properties.isWhitespace
+            if !isSpace, !inWord { count += 1 }
+            inWord = !isSpace
+        }
+        return count
     }
 }

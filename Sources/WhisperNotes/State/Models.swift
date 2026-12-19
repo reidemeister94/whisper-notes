@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-public struct Transcription: Identifiable, Hashable {
+public struct Transcription: Identifiable, Hashable, Sendable {
     public let id: UUID
     public var title: String
     public var content: String
@@ -58,7 +58,7 @@ public struct Folder: Identifiable, Hashable {
     }
 }
 
-public struct Tag: Identifiable, Hashable {
+public struct Tag: Identifiable, Hashable, Sendable {
     public let id: UUID
     public var name: String
     public var color: String

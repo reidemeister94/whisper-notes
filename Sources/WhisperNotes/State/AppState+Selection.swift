@@ -62,7 +62,7 @@ extension AppState {
         return !uuidStrings.isEmpty
     }
 
-    /// One transaction, one Markdown write per changed note and one reload, however many notes change.
+    /// One transaction, one Markdown write per changed note and one list update, however many notes change.
     private func updateNotes(_ ids: Set<UUID>, _ change: (inout Transcription) -> Void) {
         let now = Date()
         let pairs: [(old: Transcription, new: Transcription)] = transcriptions.compactMap { old in
@@ -73,13 +73,14 @@ extension AppState {
             new.updatedAt = now
             return (old, new)
         }
-        guard !pairs.isEmpty, persist({ try db.updateTranscriptions(pairs.map(\.new)) }) else { return }
+        guard !pairs.isEmpty, persist({ try Signposts.interval("Save notes") { try db.updateTranscriptions(pairs.map(\.new)) } })
+        else { return }
         for (old, new) in pairs {
             notesFolder.write(
                 new, folderName: folderName(for: new.folderId),
                 previousTitle: old.title, previousFolderName: folderName(for: old.folderId)
             )
         }
-        reload()
+        applyUpdated(pairs.map(\.new))
     }
 }

@@ -19,8 +19,14 @@ struct WhisperNotesApp: App {
             NSApp.terminate(nil)
         }
         let isSmokeTest = CommandLine.arguments.contains("--cohere-recording-smoke-test")
-        // The smoke test never opens the owner's database, audio folder or settings.
-        let initialAppState = isSmokeTest ? CohereRecordingSmokeTest.makeIsolatedAppState() : AppState()
+        // The smoke test and a synthetic library never open the owner's database, audio folder or settings.
+        let initialAppState = if isSmokeTest {
+            CohereRecordingSmokeTest.makeIsolatedAppState()
+        } else if let library = Self.syntheticLibrary() {
+            SyntheticLibrary.makeAppState(root: library.root, notes: library.notes)
+        } else {
+            AppState()
+        }
         _appState = StateObject(wrappedValue: initialAppState)
 
         if isSmokeTest {
@@ -65,6 +71,15 @@ struct WhisperNotesApp: App {
             QuickCaptureMenuBarIcon()
                 .environmentObject(appState)
         }
+    }
+
+    /// `--library <folder> [--notes <count>]` opens a generated library in that folder, for profiling and for trying
+    /// the app at scale (see docs/CONTRIBUTING.md).
+    private static func syntheticLibrary() -> (root: URL, notes: Int)? {
+        let arguments = CommandLine.arguments
+        guard let flag = arguments.firstIndex(of: "--library"), flag + 1 < arguments.count else { return nil }
+        let notes = arguments.firstIndex(of: "--notes").flatMap { $0 + 1 < arguments.count ? Int(arguments[$0 + 1]) : nil }
+        return (URL(fileURLWithPath: arguments[flag + 1], isDirectory: true), notes ?? 5000)
     }
 
     @MainActor

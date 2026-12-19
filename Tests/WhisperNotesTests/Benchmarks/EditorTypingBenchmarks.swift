@@ -7,43 +7,25 @@ import Testing
 @MainActor
 @Suite(.enabled(if: Benchmark.isEnabled), .serialized)
 final class EditorTypingBenchmarks {
-    let temp: TemporaryDirectory
-    let appState: AppState
-    let host: NSHostingView<AnyView>
-    let window: NSWindow
-
-    init() throws {
-        temp = try TemporaryDirectory()
-        let db = Database(path: temp.path("bench.db"))
-        try PersistenceBenchmarks.fill(db, notes: 5000)
-        appState = AppState(db: db, notesFolder: NotesFolder(baseURL: temp.url.appendingPathComponent("notes")))
-        _ = NSApplication.shared
-        host = NSHostingView(rootView: AnyView(ContentView().environmentObject(appState)))
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700), styleMask: [.titled], backing: .buffered, defer: false
-        )
-        window.contentView = host
-    }
-
-    /// Lets SwiftUI apply the pending change and lay the window out, as the next run loop turn would.
-    private func render() {
-        RunLoop.main.run(until: Date())
-        host.layoutSubtreeIfNeeded()
-    }
-
-    @Test func typing() {
-        appState.selectedTranscriptionId = appState.transcriptions[1].id
-        render()
-        var rows = [Benchmark.measure("render with no change", runs: 31) { render() }]
-        rows.append(Benchmark.measure("keystroke, All Transcriptions", runs: 31) {
+    @Test func typing() throws {
+        let library = try BenchLibrary(notes: 5000)
+        let appState = library.makeAppState()
+        let window = BenchWindow(appState)
+        let note = try #require(appState.transcriptions.first { $0.title == "Nota 1234" })
+        appState.selectedTranscriptionId = note.id
+        window.render()
+        var rows = [Benchmark.measure("render with no change", runs: 31) { window.render() }]
+        rows.append(Benchmark.measure("keystroke, All Notes", runs: 31) {
             appState.draftContent += "a"
-            render()
+            window.render()
         })
-        appState.searchText = "Nota 1"
-        render()
+        // The selected note matches, so the editor stays on screen.
+        appState.searchText = "Nota 1234"
+        window.render()
+        try #require(appState.selectedTranscriptionId == note.id)
         rows.append(Benchmark.measure("keystroke, while a search is active", runs: 31) {
             appState.draftContent += "a"
-            render()
+            window.render()
         })
         Benchmark.report("Editor typing (5,000 notes)", rows)
     }
