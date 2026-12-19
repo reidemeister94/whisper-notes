@@ -23,13 +23,37 @@ final class SearchBenchmarks {
             appState.sidebarSelection = sidebar
             window.render()
         }
-        let rows = [
+        var rows = [
             Benchmark.measureSteps("type \"Nota 1234\", per key", runs: 3, steps: Self.prefixes("Nota 1234"), reset: clear, type),
             Benchmark.measureSteps("type \"ciao\" (no note matches), per key", runs: 3, steps: Self.prefixes("ciao"), reset: clear, type),
             Benchmark.measureSteps("clear a search with one match", runs: 3, steps: [""], reset: { type("Nota 1234") }, type),
             Benchmark.measureSteps("Favorites, then All Notes", runs: 3, steps: [.all], reset: { show(.favorites) }, show),
         ]
+        // Each key of the no-match query on its own, typed after the keys before it.
+        for (index, prefix) in Self.prefixes("ciao").enumerated() {
+            let before = Self.prefixes("ciao").prefix(index)
+            rows.append(Benchmark.measureSteps("type \"ciao\", key \(index + 1) (\"\(prefix)\")", runs: 5, steps: [prefix], reset: {
+                clear()
+                before.forEach(type)
+            }, type))
+        }
+        rows.append(firstKeyAfterLaunch(library))
         Benchmark.report("Search and sidebar (\(notes.formatted()) notes)", rows)
+    }
+
+    /// The first key typed in a window just opened, with the launch work done.
+    private func firstKeyAfterLaunch(_ library: BenchLibrary) -> Benchmark.Row {
+        var launched: (appState: AppState, window: BenchWindow)?
+        let launch = {
+            launched = nil
+            let appState = library.makeAppState()
+            launched = (appState, BenchWindow(appState))
+        }
+        let type = { (query: String) in
+            launched?.appState.searchText = query
+            launched?.window.render()
+        }
+        return Benchmark.measureSteps("first key after launch (\"N\")", runs: 3, steps: ["N"], reset: launch, type)
     }
 
     private static func prefixes(_ query: String) -> [String] {
