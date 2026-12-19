@@ -28,6 +28,10 @@ opt no sheet on screen
 end
 State -> Engine: transcribe the WAV in the language\nand transcript style of the take
 Engine -> Worker: {"op":"transcribe", ...}
+opt the audio is longer than one 35 s piece, after each batch of 8 pieces
+  Worker --> Engine: {"event":"progress", "done":16, "total":45}
+  Engine --> State: 16 of 45 pieces done: the note\nreads "Transcribing… 36%"
+end
 Worker --> Engine: {"ok":true, "text":"..."}
 Engine --> State: text
 State -> Store: apply the vocabulary, update the note,\nrewrite the .md

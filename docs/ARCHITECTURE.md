@@ -31,14 +31,19 @@ Inside the Mac, WhisperNotes is three processes and four stores. The app process
   <img src="diagrams/containers-light.svg" alt="Containers: the Swift app reads and writes the database, writes the audio folder and exports the notes folder; it talks JSON Lines with the Python worker, which reads the WAV files and loads the model from the Hugging Face cache; the setup script builds the Python environment and fills the model cache">
 </picture>
 
-Why a separate Python process? The model runs on MLX-Audio, which exists only as a Python library. A long-lived worker loads the model once and then answers many requests. Measured on a MacBook Pro M4 Pro (48 GB) on 2026-12-18 with the backend benchmark, medians of 3 runs:
+Why a separate Python process? The model runs on MLX-Audio, which exists only as a Python library. A long-lived worker loads the model once and then answers many requests. On a MacBook Pro M4 Pro (48 GB) on 2026-12-18, with the backend benchmark and medians of 3 runs, the worker was ready 0.38 s after launch with the model already cached, and a 6 s phrase took 0.13 s.
 
-| Step | Time |
-|---|---|
-| Worker ready after launch, model already cached | 0.38 s |
-| Transcribe a 6 s phrase, model loaded | 0.13 s |
-| Transcribe a 113 s recording, model loaded | 1.87 s |
-| Transcribe a 243 s memo, model loaded | 4.65 s |
+The model works on pieces of at most 35 s, so a 24-minute meeting is 45 pieces. MLX-Audio decodes them one after the other, one token at a time, and the GPU waits for Python at every token. The worker therefore decodes up to 8 pieces together, in step, and queues each step on the GPU before it checks whether the last one ended. The encoder still costs about 0.31 s per piece, batched or not, because it is limited by compute, and it is now most of the time: 7.8 s of the 9 s a 13-minute file takes. That is why long audio got about 1.5 times faster and not more. Measured on the same M4 Pro on 2026-12-19, model loaded, medians of 3 runs, before and after batching:
+
+| Audio | Pieces | Before | After |
+|---|---|---|---|
+| 23.5 s recording | 1 | 0.35 s | 0.33 s |
+| 113 s recording | 4 | 1.83 s | 1.43 s |
+| 243 s voice memo | 8 | 4.45 s | 2.95 s |
+| 13 minutes of recordings joined | 25 | 13.1 s | 8.9 s |
+| 24 minutes of recordings joined | 45 | 23.7 s | 16.5 s |
+
+Audio of one piece gives exactly the text MLX-Audio gives. With several pieces in a batch, the GPU rounds the bf16 numbers differently, and a near tie can flip. In long recordings a few pieces then differ in punctuation or a word: on the 13-minute file, 1 word in about 1,350 changed, for example "mancano due settimane allo stipendio" for "manca due settimane lo stipendio". Exact equality would mean decoding one piece at a time, the speed we started from. Batches of 8 are the sweet spot: 16 were no faster and raised the GPU peak from 5.35 GB to 6.05 GB.
 
 The model is also accurate on real Italian speech. The accuracy evaluation in `Tools/cohere-backend` scores 150 recordings of the FLEURS Italian test set (read Wikipedia sentences, CC BY 4.0, about 37 minutes) and three longer clips of 2, 5 and 8 minutes. The long clips matter because the model decodes 35 s pieces, so they check that no words are lost where two pieces meet. On an M4 Pro on 2026-12-19, with mlx-audio 0.6.12 in clean mode:
 
@@ -47,11 +52,11 @@ The model is also accurate on real Italian speech. The accuracy evaluation in `T
 | bf16, the ones the app uses | 1.05% | 0.34% | 0.019 | 4.72 GB |
 | 8-bit | 1.08% | not reported | the same | 3.01 GB |
 
-A real-time factor of 0.019 means 52 minutes of audio took 59 s. The word error rate is 0.78% on the short recordings and 1.75% on the long clips, and no error in the long clips falls where two pieces meet. Most errors are foreign names, such as "Martelly" written "Martelli". The 8-bit weights save 1.7 GB but are no faster and change 3 of 153 texts, so the app keeps bf16. Read speech near 1% is close to the ceiling: this set catches regressions, but it does not stand for dictation full of English technical terms. The baseline is `Tools/cohere-backend/baselines/fleurs-it-v1-clean.json`.
+A real-time factor of 0.019 means 52 minutes of audio took 59 s. The word error rate is 0.78% on the short recordings and 1.75% on the long clips, and no error in the long clips falls where two pieces meet. Most errors are foreign names, such as "Martelly" written "Martelli". The 8-bit weights save 1.7 GB but are no faster and change 3 of 153 texts, so the app keeps bf16. Read speech near 1% is close to the ceiling: this set catches regressions, but it does not stand for dictation full of English technical terms. The baseline is `Tools/cohere-backend/baselines/fleurs-it-v1-clean.json`. These numbers predate batched decoding; with it, the word error rate stays at 1.05% and none of the 153 texts changes.
 
-The worker holds about 4.5 GB of memory while it is alive. That is why the app stops it after 5 idle minutes instead of keeping it forever.
+The worker holds about 5 GB of memory while it is alive, and its GPU memory peaks at about 5.35 GB on long audio, against 4.6 GB before batching. That is why the app stops it after 5 idle minutes instead of keeping it forever.
 
-The worker protocol is one JSON object per line in each direction. The app sends `{"id":2,"op":"transcribe","audio":"/…/Audio/3F2A….wav","language":"it","verbatim":false}` and reads back `{"id":2,"ok":true,"text":"…","seconds":1.87}`. The full protocol is in [the backend README](../Sources/WhisperNotes/Resources/CohereBackend/README.md).
+The worker protocol is one JSON object per line in each direction. The app sends `{"id":2,"op":"transcribe","audio":"/…/Audio/3F2A….wav","language":"it","verbatim":false}` and reads back `{"id":2,"ok":true,"text":"…","seconds":1.43}`. For audio longer than one piece, the worker first sends `{"id":2,"event":"progress","done":16,"total":45}` after each batch: 16 of 45 pieces are done. Audio of one piece sends no progress, so the worker alone decides when progress exists. The full protocol is in [the backend README](../Sources/WhisperNotes/Resources/CohereBackend/README.md).
 
 The app knows whether the worker can run from three files alone, so the check costs nothing at launch. The bundled script must exist, the venv's Python must exist, and the stamp file in the venv must hold the SHA-256 of the bundled `requirements.txt`. A missing or different stamp means "needs an update". That is how an app update that changes the backend pin asks you to click Update Speech Model, while the 4.3 GB model already downloaded is kept.
 
@@ -160,7 +165,7 @@ A new note from the sheet or an import is always visible and selected. The list 
 
 With the paste setting on, the copy of a quick capture is followed by one synthetic ⌘V. When you stop, the app notes which app is in front, say Slack. When the text arrives and has been copied, it presses ⌘V only if Slack is still in front, Slack is not WhisperNotes itself, and no password field or secure keyboard entry is active. Otherwise the text stays on the clipboard, and the menu bar icon turns to a warning that says why, for example "Copied, not pasted: another app came to the front after Stop." The clipboard is not restored afterwards: the other app reads the ⌘V when it gets to it, at a moment the app cannot see, and restoring after a guessed delay is how dictation tools end up pasting the old clipboard. Stop never waits for the paste, which happens only when the text arrives. The app is signed ad hoc, so macOS sees each rebuild as a new app and drops the permission; Settings says so when it happens.
 
-Per-note transcription state lives in memory only: importing, transcribing, or failed with a message. A note with audio, empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so the result cannot overwrite what you type. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open a sheet that lets you pick a language and asks before it replaces existing text.
+Per-note transcription state lives in memory only: importing, transcribing, or failed with a message. While transcribing, the state also holds the share done once the worker reports progress, and the note's banner and its row's tooltip read "Transcribing… 36%". A 4-minute memo is one batch, so it shows no percentage before its text arrives about 3 s later; a 24-minute meeting gets 6 updates about 2.5 s apart. A note with audio, empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so the result cannot overwrite what you type. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open a sheet that lets you pick a language and asks before it replaces existing text.
 
 An imported file follows the same path with one extra step at the start. The note is created at once in the "importing" state, without audio. The file is converted in the background into a hidden `.import-<note id>.wav` in the audio folder, which recovery never picks up. It is renamed to an ordinary recording name only when complete. Only that complete WAV is attached to the note, so the database never points at a partial file. If the app quits mid-import, the next launch deletes the hidden file and the empty note it left, as a failed import would, and asks you to import the file again. The source file was never touched.
 
