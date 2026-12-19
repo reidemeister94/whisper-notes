@@ -252,13 +252,14 @@ public final class AppState: ObservableObject {
     /// Returns the new note's id, or nil when it could not be saved. The new note is shown and selected.
     @discardableResult
     func createTranscription(
-        title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?
+        title: String, content: String, folderId: UUID?, duration: TimeInterval, audioFilename: String?,
+        language: String? = nil, hasAutomaticTitle: Bool = false
     ) -> UUID? {
         let now = Date()
         let t = Transcription(
             id: UUID(), title: title, content: content, folderId: folderId,
             isFavorite: false, duration: duration, audioFilename: audioFilename,
-            createdAt: now, updatedAt: now, tags: []
+            createdAt: now, updatedAt: now, tags: [], language: language, hasAutomaticTitle: hasAutomaticTitle
         )
         guard persist({ try db.insertTranscription(t) }) else { return nil }
         notesFolder.write(t, folderName: folderName(for: folderId))

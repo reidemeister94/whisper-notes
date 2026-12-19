@@ -142,6 +142,51 @@ final class AppStateTranscriptionTests {
         #expect(workers.requests.last?.language == "fr")
     }
 
+    // MARK: - The note's language
+
+    @Test func aRecordingRemembersItsLanguageForRetry() async throws {
+        workers.respond = { worker, request in worker.fail(request, error: "Model load failed") }
+        try appState.saveRecording(makeRecording(), title: "Call", folderId: nil, language: "en")
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { appState.transcriptionStates[id]?.isTranscribing != true }
+
+        #expect(note(id)?.language == "en")
+        #expect(try appState.transcriptionLanguage(of: #require(note(id))) == "en")
+    }
+
+    @Test func aRecordingWithoutAChoiceKeepsTheAppLanguageOfThatMoment() throws {
+        appState.language = "de"
+        try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+
+        appState.language = "it"
+
+        #expect(note(id)?.language == "de")
+        #expect(try appState.transcriptionLanguage(of: #require(note(id))) == "de")
+    }
+
+    @Test func transcribingInAnotherLanguageMakesItTheNotesLanguage() async throws {
+        try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: "it")
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        appState.transcribe(noteId: id, language: "es")
+        await eventually { appState.transcriptionStates[id] == nil }
+
+        #expect(note(id)?.language == "es")
+        #expect(workers.requests.last?.language == "es")
+    }
+
+    @Test func aNoteFromBeforeLanguagesWereKeptUsesTheAppLanguage() throws {
+        let recording = try makeRecording()
+        let id = try #require(appState.createTranscription(
+            title: "Old", content: "", folderId: nil, duration: 4, audioFilename: recording.url.lastPathComponent
+        ))
+        appState.language = "nl"
+
+        #expect(try appState.transcriptionLanguage(of: #require(note(id))) == "nl")
+    }
+
     @Test func silenceLeavesTheNoteEmptyAndSaysSo() async throws {
         workers.respond = { worker, request in worker.answer(request, text: "") }
         try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: nil)

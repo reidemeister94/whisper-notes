@@ -25,7 +25,7 @@ extension AppState {
             let recorded = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             guard let id = createTranscription(
                 title: "Recovered recording \(recorded.formatted(date: .abbreviated, time: .shortened))",
-                content: "", folderId: nil, duration: duration, audioFilename: name
+                content: "", folderId: nil, duration: duration, audioFilename: name, language: language
             ) else { continue }
             transcribe(noteId: id, language: language)
         }
@@ -81,7 +81,7 @@ extension AppState {
         for source in urls {
             guard let id = createTranscription(
                 title: source.deletingPathExtension().lastPathComponent,
-                content: "", folderId: selectedFolderId, duration: 0, audioFilename: nil
+                content: "", folderId: selectedFolderId, duration: 0, audioFilename: nil, language: language
             ) else { continue }
             // At once, not when the conversion starts writing: a quit before then must also be found at launch.
             FileManager.default.createFile(atPath: partialImportURL(for: id).path, contents: nil)
@@ -116,6 +116,6 @@ extension AppState {
         note.duration = duration
         note.audioFilename = filename
         updateTranscription(note)
-        transcribe(noteId: id, language: language)
+        transcribe(noteId: id, language: transcriptionLanguage(of: note))
     }
 }

@@ -61,6 +61,8 @@ final class AppStateAudioTests {
         let saved = try #require(note(id))
         let stored = try #require(appState.audioURL(for: saved))
         #expect(saved.content == "text of \(stored.path)")
+        #expect(saved.language == appState.language)
+        #expect(!saved.hasAutomaticTitle)
         #expect(abs(saved.duration - 2) < 0.01)
         #expect(try AudioFixtures.analyze(stored).sampleRate == 16000)
         #expect(FileManager.default.fileExists(atPath: source.path))

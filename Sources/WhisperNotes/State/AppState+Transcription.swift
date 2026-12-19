@@ -59,22 +59,33 @@ extension AppState {
     /// Quitting meanwhile loses nothing: the note and its audio already exist and can be transcribed later.
     func saveRecording(_ recording: Recording, title: String, folderId: UUID?, language: String?) {
         showRecording = false
+        let language = language ?? self.language
         guard let filename = storeAudio(recording.url),
               let id = createTranscription(
-                  title: title, content: "", folderId: folderId, duration: recording.duration, audioFilename: filename
+                  title: title, content: "", folderId: folderId, duration: recording.duration, audioFilename: filename,
+                  language: language
               )
         else { return }
-        transcribe(noteId: id, language: language ?? self.language)
+        transcribe(noteId: id, language: language)
     }
 
-    /// Transcribes the note's stored audio; the text replaces the note's content when it arrives.
+    /// The language Retry, Transcribe Again and the automatic passes use: the note's own, else the app's.
+    func transcriptionLanguage(of note: Transcription) -> String {
+        note.language ?? language
+    }
+
+    /// Transcribes the note's stored audio; the text replaces the note's content when it arrives. The language
+    /// becomes the note's, so a later retry uses it too.
     func transcribe(noteId: UUID, language: String) {
-        guard !isAwaitingText(noteId),
-              let audio = transcriptions.first(where: { $0.id == noteId }).flatMap(audioURL(for:))
-        else { return }
+        guard !isAwaitingText(noteId) else { return }
         // Pending edits are saved now; the editor stays read-only until the text arrives.
         if selectedTranscriptionId == noteId {
             flushDraft()
+        }
+        guard var note = transcriptions.first(where: { $0.id == noteId }), let audio = audioURL(for: note) else { return }
+        if note.language != language {
+            note.language = language
+            updateTranscription(note)
         }
         refreshBackendStatus()
         guard backendStatus.isReady else {

@@ -180,6 +180,6 @@ struct TranscribeSheet: View {
         }
         .padding(20)
         .frame(width: 380)
-        .onAppear { language = state.language }
+        .onAppear { language = state.transcriptionLanguage(of: note) }
     }
 }
