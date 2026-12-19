@@ -14,9 +14,13 @@ end
 Worker --> Engine: {"ok":true}
 State -> Engine: transcribe, one request at a time
 Engine -> Worker: {"op":"transcribe", ...}
+opt the audio is longer than one 35 s piece
+  Worker --> Engine: {"event":"progress","done":16,"total":45}, after each batch of 8 pieces
+  Engine --> State: 16 of 45 pieces done
+end
 Worker --> Engine: {"ok":true, "text":"..."}
 alt no request for 5 minutes
-  Engine -> Worker: terminate: frees about 4.5 GB
+  Engine -> Worker: terminate: frees about 5 GB
 else the worker crashes
   Worker --> Engine: exit code
   Engine --> State: the request fails, details in worker.log

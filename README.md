@@ -7,16 +7,16 @@ A Mac app that turns your voice into clean text notes, entirely on your Mac. Eac
   <img src="docs/images/main-window-light.png" alt="WhisperNotes with folders and tags in the sidebar, the note list, and a transcribed meeting note with its audio player">
 </picture>
 
-- A 6-second phrase becomes text in 0.13 s once the model is loaded.<sup>1</sup>
+- A 6-second phrase becomes text in 0.13 s once the model is loaded, and a 24-minute meeting in 16.5 s.<sup>1</sup>
 - The model, Cohere Transcribe 2, has a 2.33% word error rate on Italian, the best of any open model on the [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard). Only one cloud service, Azure Speech at 2.26%, does better.<sup>2</sup> On Italian mixed with English it scores 3.45%, against 6.80% for Nemotron-30B.<sup>3</sup> It covers [14 languages](https://huggingface.co/CohereLabs/cohere-transcribe-2.0).
 - No account, no cloud, no telemetry. The network is used only to install the transcription engine and download the model.
 - Each note is a folder you can browse in Finder: plain Markdown, readable by Obsidian or any editor, and the audio as a small `.m4a`.
 
-<sub>1. MacBook Pro M4 Pro, 48 GB, median of 3 runs, 2026-12-18 ([details](docs/ARCHITECTURE.md#containers)). 2. Italian table, version of 2026-12-18, read on 2026-12-19: the average of FLEURS 1.07, Common Voice 1.94 and MLS 3.98. 3. SwitchLingua code-switching test, in the model's [technical report](https://arxiv.org/abs/2612.19230).</sub>
+<sub>1. MacBook Pro M4 Pro, 48 GB, model loaded, median of 3 runs: the phrase on 2026-12-18, the meeting on 2026-12-19 ([details](docs/ARCHITECTURE.md#containers)). 2. Italian table, version of 2026-12-18, read on 2026-12-19: the average of FLEURS 1.07, Common Voice 1.94 and MLS 3.98. 3. SwitchLingua code-switching test, in the model's [technical report](https://arxiv.org/abs/2612.19230).</sub>
 
 ## Install
 
-There is no download yet: you build the app from source, in about 30 s on an M4 Pro. It needs macOS 14 or later on Apple Silicon, Swift 6.1 or later, and [uv](https://docs.astral.sh/uv/). The model needs about 5 GB of disk and 4.5 GB of free memory.
+There is no download yet: you build the app from source, in about 30 s on an M4 Pro. It needs macOS 14 or later on Apple Silicon, Swift 6.1 or later, and [uv](https://docs.astral.sh/uv/). The model needs about 5 GB of disk and about 5.4 GB of free memory while it transcribes.
 
 ```bash
 xcode-select --install   # skip if Xcode or the Command Line Tools are installed
@@ -46,7 +46,7 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
      <img src="docs/images/recording-light.png" alt="The recording sheet: elapsed time, level meter, the live draft, and the title, folder and language of the note" width="400">
    </picture>
 
-2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.87 s.<sup>1</sup>
+2. Stop. The note is saved at once with its audio, and the final text follows: 113 s of speech took 1.43 s on an M4 Pro on 2026-12-19. A recording longer than about 5 minutes shows its progress in the note, such as "Transcribing… 36%".
 3. Edit, tag and file the note. The app writes it to the note's folder: a Markdown file with its metadata on top, and the audio. Show in Finder, in the note's ⋯ menu, opens that folder.
 
 <picture>
