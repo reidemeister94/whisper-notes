@@ -37,7 +37,7 @@ Decision records are in [`chronicles/`](chronicles/), one file per task, named `
 | Quick capture with one recorder and a Carbon hot key, the live preview, import and recovery | [2026-12-18 quick capture](chronicles/2026-12-18__quick-capture-live-preview-and-import.md) |
 | The notes folder with one folder per note and an audio copy, Show in Finder | [2026-12-18 one folder per note](chronicles/2026-12-18__one-folder-per-note-export.md) |
 | The draft in `AppState`, database writes that throw, schema versions, the vocabulary, the recorder hardening | [2026-12-18 hardening](chronicles/2026-12-18__editing-persistence-and-recorder-hardening.md) |
-| Builds without Xcode, Swift Testing, CI on `macos-26`, the folder layout | [2026-12-18 build and tests](chronicles/2026-12-18__command-line-tools-build-and-swift-testing.md) |
+| Builds without Xcode, Swift Testing, CI, the folder layout | [2026-12-18 build and tests](chronicles/2026-12-18__command-line-tools-build-and-swift-testing.md) |
 | `AppState` split into extensions, SwiftLint strict in pre-commit | [2026-07-06 lint split](chronicles/2026-07-06__appstate-lint-split-and-strict-precommit.md) |
 
 The 2026-02-22 records explain the first developer tooling, the shortcuts and drag-and-drop, the sidebar folder fix, the welcome sheet, and the split into a library and an executable for tests. Newer records change parts of them, as the table shows.

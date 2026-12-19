@@ -164,7 +164,7 @@ To see where a slow action spends its time without Xcode, start it and run `samp
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: keep the draft when a transcription arrives`. The commitizen commit-msg hook rejects any other form. The pre-commit hooks then trim trailing whitespace, fix file endings, check YAML and merge markers, run SwiftLint in strict mode, run SwiftFormat, and check that the diagrams match their sources. Run `make format` before you commit, because the SwiftFormat hook fails a commit when it has to reformat a file. Never skip the hooks with `--no-verify`.
 
-CI runs on GitHub Actions, on a `macos-26` runner, for every push and pull request to `main`. It checks the diagrams and runs `make lint`, `make build` and `make test`. A change that passes the hooks and those three targets locally passes CI. Please follow the [code of conduct](../.github/CODE_OF_CONDUCT.md).
+CI runs on GitHub Actions, on the `xcode-27` runner with Xcode 27.3 (the same compiler as the Command Line Tools of macOS 27.3), for every push and pull request to `main`. It checks the diagrams and runs `make lint`, `make build` and `make test`. A change that passes the hooks and those three targets locally passes CI. Please follow the [code of conduct](../.github/CODE_OF_CONDUCT.md).
 
 ## Where new code goes
 

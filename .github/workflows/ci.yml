@@ -12,10 +12,14 @@ concurrency:
 
 jobs:
   build-and-test:
-    # Swift Testing needs Xcode 16+; macos-14 had Xcode 15.
-    runs-on: macos-26
+    # The same compiler as the development Mac: Xcode 27.3, the Command Line Tools of macOS 27.3.
+    # macos-26 tops out at Xcode 26.6, whose older Swift rejected code that builds locally.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 27.3
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app && swift --version
 
       - name: Cache SPM packages
         uses: actions/cache@v4
