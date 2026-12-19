@@ -45,6 +45,15 @@ public struct ContentView: View {
         } message: {
             Text("Its notes move to Uncategorized.")
         }
+        .alert(
+            "Delete the tag \u{201C}\(state.tagToDelete?.name ?? "")\u{201D}?",
+            isPresented: isAsking(\.tagToDelete)
+        ) {
+            Button("Delete", role: .destructive) { state.executeDeleteTag() }
+            Button("Cancel", role: .cancel) { state.tagToDelete = nil }
+        } message: {
+            Text(Self.tagDeleteMessage(notes: state.tagToDelete.map { state.noteCount(withTag: $0.id) } ?? 0))
+        }
         .alert("Something Went Wrong", isPresented: isAsking(\.errorMessage)) {
             Button("OK") { state.errorMessage = nil }
         } message: {
@@ -59,6 +68,14 @@ public struct ContentView: View {
             TranscriptionDetailView(transcription: selected, draft: state.draft)
         } else {
             EmptyDetailView()
+        }
+    }
+
+    static func tagDeleteMessage(notes: Int) -> String {
+        switch notes {
+        case 0: "No note carries it."
+        case 1: "It is removed from 1 note. The note stays."
+        default: "It is removed from \(notes) notes. The notes stay."
         }
     }
 

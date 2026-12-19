@@ -76,6 +76,7 @@ public final class AppState: ObservableObject {
     // Delete confirmation (setting non-nil triggers the alert)
     @Published var notesToDelete: Set<UUID>?
     @Published var folderToDelete: Folder?
+    @Published var tagToDelete: Tag?
     /// The folder whose name the sidebar shows in a text field.
     @Published var folderBeingRenamed: UUID?
 
@@ -326,34 +327,6 @@ public final class AppState: ObservableObject {
     /// text that arrived since is kept.
     func toggleFavorite(_ t: Transcription) {
         toggleFavorite([t.id])
-    }
-
-    // MARK: - Tag CRUD
-
-    @discardableResult
-    func createTag(name: String, color: String) -> Tag {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let safeName = String(trimmed.prefix(50))
-        let t = Tag(id: UUID(), name: safeName.isEmpty ? "Untitled Tag" : safeName, color: color)
-        guard persist({ try db.insertTag(t) }) else { return t }
-        reload()
-        return t
-    }
-
-    func deleteTag(_ tag: Tag) {
-        guard persist({ try db.deleteTag(tag.id) }) else { return }
-        if sidebarSelection == .tag(tag.id) {
-            sidebarSelection = .all
-        }
-        reload()
-    }
-
-    func addTag(_ tag: Tag, to transcription: Transcription) {
-        addTag(tag, toNotes: [transcription.id])
-    }
-
-    func removeTag(_ tag: Tag, from transcription: Transcription) {
-        removeTag(tag, fromNotes: [transcription.id])
     }
 
     // MARK: - Delete confirmation
