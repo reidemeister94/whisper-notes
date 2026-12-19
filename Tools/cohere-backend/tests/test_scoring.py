@@ -87,3 +87,10 @@ def test_bit_parallel_distance_matches_the_edit_table() -> None:
 
 def test_distance_works_on_word_lists() -> None:
     assert scoring.edit_distance(["il", "gatto", "dorme"], ["il", "cane", "dorme", "qui"]) == 2
+
+
+def test_count_phrase_matches_normalized_words_in_a_row() -> None:
+    assert scoring.count_phrase("pull request", "Una Pull-Request, poi una pull request.") == 2
+    assert scoring.count_phrase("Next.js", "next js e nextjs") == 1
+    assert scoring.count_phrase("AWS", "laws") == 0
+    assert scoring.count_phrase("", "testo") == 0

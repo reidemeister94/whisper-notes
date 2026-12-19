@@ -103,6 +103,17 @@ uv run python eval_accuracy.py --compare "$TMPDIR/main.json" "$TMPDIR/branch.jso
 
 The comparison lists every utterance whose text changed, with the words before and after. The engine is deterministic, so two runs of the same code give the same texts, and any change in the list comes from the change under test. `--model` tries other weights, `--verbatim` the verbatim mode, and `--extra '{"field": "value"}'` adds a field to every request. Times depend on the machine and on what else runs on the GPU: compare them only between runs on the same Mac.
 
+FLEURS has almost no English technical terms, so a second set covers them: Italian sentences with a term such as "Pydantic", "OAuth" or "middleware" that the model wrote wrong, read by the macOS voice Alice at her own pace and faster. `term_sentences.tsv` holds the sentences (a third column is what the voice reads when it would spell a term letter by letter) and `term_set.py` builds the audio once into `~/.cache/whisper-notes-eval/terms-it-v1`, printing the folder. `--set` scores any folder of WAV files with a `.txt` reference beside each, and reports how many uses of the terms in its `terms.txt` the texts got right (`terms %`, on normalized words) and how many extra uses they wrote (`extra`). `--boost FILE` sends the file's lines as the experimental `boost` field:
+
+```bash
+SET=$(uv run python term_set.py)
+uv run python eval_accuracy.py --set "$SET" --json "$TMPDIR/terms.json"
+uv run python eval_accuracy.py --set "$SET" --boost "$SET/terms.txt" --json "$TMPDIR/terms-boost.json"
+uv run python eval_accuracy.py --compare "$TMPDIR/terms.json" "$TMPDIR/terms-boost.json"
+```
+
+Voices change with macOS versions, so compare runs of this set only on one Mac.
+
 ### The recording smoke test
 
 `--cohere-recording-smoke-test` checks the whole chain on a real Mac. Launched with that flag, the app records a phrase spoken by `say` through the speakers and the microphone, transcribes it with the real worker and checks the Markdown file. It works on a throwaway database, audio folder and notes folder, and must never assign a setting: it once replaced the owner's notes folder.

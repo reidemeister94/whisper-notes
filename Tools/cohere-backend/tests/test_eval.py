@@ -165,3 +165,50 @@ def test_extra_fields_must_be_a_json_object() -> None:
     }
     with pytest.raises(SystemExit):
         ev.build_parser().parse_args(["--extra", json.dumps(["no"])])
+
+
+def test_a_folder_set_takes_each_wav_with_a_reference_and_the_terms(tmp_path: Path) -> None:
+    for name in ("b", "a", "lonely"):
+        ds.write_wav(tmp_path / f"{name}.wav", bytes(2 * ds.RATE))
+    (tmp_path / "a.txt").write_text("Uso Kubernetes.\n")
+    (tmp_path / "b.txt").write_text("Apri una pull request.")
+    (tmp_path / "terms.txt").write_text("Kubernetes\n\n pull request \n")
+    manifest = ev.folder_set(tmp_path)
+    assert [u["id"] for u in manifest["utterances"]] == ["a", "b"]
+    assert manifest["utterances"][0] | {"seconds": 1.0} == {
+        "id": "a", "group": "short", "audio": "a.wav", "seconds": 1.0,
+        "reference": "Uso Kubernetes.",
+    }  # fmt: skip
+    assert manifest["terms"] == ["Kubernetes", "pull request"]
+
+
+def test_term_recall_counts_each_use_and_the_extra_ones() -> None:
+    terms = ["Kubernetes", "pull request", "AWS"]
+    reference = "Su Kubernetes apri una pull request, poi un'altra pull request."
+    text = "Su kubernetes apri una pull-request, poi un'altra pull rekwest. AWS e AWS."
+    scores = ev.score({"reference": reference}, text, terms)
+    assert (scores["term_refs"], scores["term_hits"], scores["term_extra"]) == (3, 2, 2)
+    rows = [{"group": "short", "seconds": 1.0, "worker_seconds": 0.1} | scores]
+    assert ev.summarize(rows)["all"]["term_recall"] == pytest.approx(2 / 3)
+
+
+def test_without_terms_the_recall_is_empty() -> None:
+    summary = ev.summarize([result("short/a", "short", "il gatto", "il gatto")])
+    assert summary["all"]["term_recall"] is None and summary["all"]["term_extra"] == 0
+
+
+def test_a_boost_file_becomes_the_boost_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "boost.txt").write_text("AWS\n\nKubernetes\n")
+    seen = {}
+
+    def fake_run(args):
+        seen["extra"] = args.extra
+        raise SystemExit(0)
+
+    monkeypatch.setattr(ev, "run", fake_run)
+    with pytest.raises(SystemExit):
+        ev.main(["--boost", str(tmp_path / "boost.txt"), "--extra", '{"x": 1}',
+                 "--json", str(tmp_path / "r.json")])  # fmt: skip
+    assert seen["extra"] == {"x": 1, "boost": ["AWS", "Kubernetes"]}
