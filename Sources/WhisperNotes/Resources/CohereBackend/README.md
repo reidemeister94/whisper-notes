@@ -40,11 +40,19 @@ flushed after each line. The worker handles one request at a time, in order.
 |---|---|
 | `{"id":1,"op":"load"}` | `{"id":1,"ok":true,"seconds":0.3}` once the model is in memory |
 | `{"id":2,"op":"transcribe","audio":"/abs/file.wav","language":"it","verbatim":false}` | `{"id":2,"ok":true,"text":"...","seconds":1.3}` |
+| the same with `"timestamps":true` | `{"id":2,"ok":true,"text":"...","words":[{"w":"Ciao,","s":0.12,"e":0.5},...],"seconds":1.4}` |
 
 - `id` is any JSON value and comes back unchanged; a line that is not valid JSON gets
   `"id":null`.
-- `language` defaults to `"it"`, `verbatim` to `false`. Languages: ar, de, el, en, es, fr,
-  it, ja, ko, nl, pl, pt, vi, zh, or `auto`.
+- `language` defaults to `"it"`, `verbatim` to `false`, `timestamps` to `false`. Languages:
+  ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh, or `auto`.
+- `words` is there only when `timestamps` is true: every word of the text in order, as the
+  text splits on whitespace with its punctuation attached, `w` its text and `s` and `e` the
+  seconds of the recording where it starts and ends, rounded to the millisecond. The keys are
+  one letter because a 25-minute recording has about 4,000 words. A word the aligner cannot
+  place is left out, which is rare (stderr logs it); a lone punctuation mark has no sound and
+  is never in the list. The text is the same with and without timestamps. Silence gives
+  `"words":[]`.
 - `transcribe` loads the model first when no `load` came before. `seconds` is the time this
   request took, model load included.
 - Silence or noise gives `"text":""`.
@@ -77,8 +85,39 @@ piece, and the decoder runs all rows in step until every row has ended, greedy a
 The CPU checks the end of step n while the GPU runs step n+1, so no step waits for a token
 to reach the CPU. It mirrors `generate` of mlx-audio 0.6.12 and calls its internals
 (`_frontend`, `encode`, `decode`, `make_cache`, `prompt_tokens`), so a new pin must be checked
-against it. Word timestamps are not implemented; `encode(..., timestamps=True)` would give the
-per-row states they need.
+against it.
+
+With `timestamps`, the encoder also keeps the two layers that upstream's word timestamp heads
+read (`encode(..., timestamps=True)`, which leaves its output unchanged), and each row gets
+its CTC and word-boundary logits (`_alignment_logits`) once the batch is decoded. Upstream's
+`ReferenceAligner` then times the words of the batch's pieces together (`align_across`).
+Upstream aligns all pieces of a recording at once and only above 4 GB of logits one piece at
+a time; one batch at a time keeps the logits to about 210 MB. The aligner works in numpy on
+the CPU, so it runs on a second thread while the GPU does the next batch. After the logits
+are copied, the worker empties MLX's buffer cache: the heads' 26 MB buffers otherwise stay in
+it, 1.9 GB more on 13 minutes.
+
+On the owner's recordings the timings equal upstream's `generate(word_timestamps=True)` for
+every word on 1, 4 and 8 pieces (one batch). On 13 and 24 minutes, 2 of 1,340 and 8 of 2,422
+words moved by more than 100 ms, and the median difference stayed 0. Cohere reports about 20 ms of boundary error in English and
+no figure for Italian.
+
+Cost of the timestamps, measured on 2026-12-19, M4 Pro, warm worker, median of 3 runs,
+alternating with and without, under a GPU lock:
+
+| Audio | Without | With | Extra |
+|---|---|---|---|
+| 23 s recording | 0.337 s | 0.348 s | 3% |
+| 113 s recording | 1.44 s | 1.57 s | 9% |
+| 243 s voice memo | 2.95 s | 3.30 s | 12% |
+| 13 min of recordings joined | 9.11 s | 9.34 s | 2.5% |
+| 24 min of recordings joined | 16.38 s | 17.20 s | 5% |
+
+Audio of one batch (up to 8 pieces, 4.7 minutes) pays the whole alignment after its only
+batch, about 0.1 s per minute of audio; longer audio hides most of it behind the GPU. The
+GPU's active peak does not change; the process's peak resident memory on 24 minutes goes from
+4.70 GB to 5.41 GB, the logits of two batches and the aligner's work. The FLEURS evaluation
+with timestamps gave the same 153 texts as without.
 
 Measured on 2026-12-19 on an M4 Pro (48 GB), warm worker, median of 3 runs, the same files
 before (upstream `generate`, one piece at a time) and after:
