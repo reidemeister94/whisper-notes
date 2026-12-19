@@ -45,7 +45,7 @@ Recording UI:
 - The live preview text under the controls is a draft in secondary style; it must never delay Stop.
 - When the speech model is not ready the sheet says so with "Open Settings" and still records.
 
-Transcription state UI: the list row and the detail view show a spinner, "Downloading the speech model", or the error with Retry (Open Settings when the speech model is not ready). The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
+Transcription state UI: the list row and the detail view show a spinner (with the percentage done, "Transcribing… 40%", once the worker reports progress on audio longer than one 35 s piece), "Downloading the speech model", or the error with Retry (Open Settings when the speech model is not ready). The text editor is read-only while its note is transcribed. "Transcribe Again" asks before it replaces existing text.
 
 Settings UI:
 - Settings apply and persist on change; there is no Save button. The notes folder is chosen only with Browse, because `NotesFolder` creates its folder and a typed path would create one per keystroke; a new folder receives every note.
