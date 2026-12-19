@@ -58,13 +58,13 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 
 - A live draft while you speak, one phrase at a time.
 - Transcription in the background, with Retry when it fails.
-- Quick capture from the menu bar or with Control+Shift+Space, with the text copied to the clipboard.
+- Quick capture from the menu bar or with Control+Shift+Space. The note you were editing stays open, and the text goes to the clipboard unless you copied something else since Stop.
 - Import of audio and video files, such as Voice Memos recordings, by drag and drop or ⇧⌘I.
 - An audio player in each note, at 1x, 1.5x or 2x speed.
 - A personal vocabulary for recurring mis-hearings: if the model writes "AVS" for "AWS", add the pair once.
 - Clean text without fillers, or verbatim text.
 - Folders, colored tags and favorites.
-- Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, show in Finder or delete them together.
+- Several notes at once: select them with ⌘A, Shift-click or ⌘-click, then move, tag, favorite, copy, show in Finder or delete them together. ⌘C or Copy Text in the context menu copies their text, newest first.
 - Search that ignores case and accents: "perche" finds "perché".
 - A recording cut short by a crash comes back as a note at the next launch.
 
@@ -75,11 +75,13 @@ The app records on your Mac, transcribes on your Mac and writes plain files you 
 |---|---|
 | ⌃⇧Space | Start or stop a quick capture, from any app |
 | ⌘N | New recording |
-| ⇧⌘N | New folder |
+| ⇧⌘N | New folder, with its name ready to type |
 | ⇧⌘I | Import audio files |
 | ⌘S | Save the note now |
 | ⌘A | Select every note in the list |
-| ⌘⌫ | Delete the selected notes or folder, after one confirmation |
+| ⌘C | Copy the text of the selected notes, newest first, when the list has focus |
+| ⌘⌫ | Delete the selected notes or folder, after one confirmation; while you type, it deletes to the start of the line |
+| Esc | Close the recording sheet when no take runs; it does nothing while recording |
 | ⌘F | Search |
 | ⌘D | Add the selected notes to Favorites, or remove them |
 | ⌘, | Settings |

@@ -169,7 +169,7 @@ The backend dependencies live in `Sources/WhisperNotes/Resources/CohereBackend`.
 
    The deployment target matters: without it, uv may pick wheels that need a newer macOS than the app's minimum, as `mlx` 0.33 does.
 3. Build a fresh venv in a temporary home and run the backend tests, the integration tests, the benchmark and the accuracy evaluation against it, as shown above. Compare the benchmark JSON with the previous run, and the evaluation with `baselines/fleurs-it-v1-clean.json`: the texts should match or improve and the times should not get worse.
-4. Commit both files. The app compares the hash of the bundled `requirements.txt` with the stamp in each user's venv. After the update, every user sees "The transcription backend is out of date. Run Setup in Settings." until they run setup again.
+4. Commit both files. The app compares the hash of the bundled `requirements.txt` with the stamp in each user's venv. After the update, every user sees "The speech model needs an update after the app update. Update it in Settings." until they click Update Speech Model.
 
 To change the model itself, change `DEFAULT_MODEL_ID` in `cohere_transcribe.py` and update the model facts in the README and the backend README.
 

@@ -22,12 +22,15 @@ Rec --> Capture: the WAV and its length
 Capture -> State: save the take with its title,\nfolder and language
 note over State: the sheet closes
 State -> Store: insert the note with empty text,\nwrite its folder, encode the .m4a in the background
+opt no sheet on screen
+  Capture -> State: select again the note you had open
+end
 State -> Engine: transcribe the WAV in the language\nand transcript style of the take
 Engine -> Worker: {"op":"transcribe", ...}
 Worker --> Engine: {"ok":true, "text":"..."}
 Engine --> State: text
 State -> Store: apply the vocabulary, update the note,\nrewrite the .md
-opt no sheet on screen and the clipboard setting on
+opt no sheet on screen, the clipboard setting on,\nand nothing copied since Stop
   State --> Capture: the note's state clears
   Capture -> Capture: copy the text to the clipboard
 end

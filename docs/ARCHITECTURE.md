@@ -40,6 +40,15 @@ Why a separate Python process? The model runs on MLX-Audio, which exists only as
 | Transcribe a 113 s recording, model loaded | 1.87 s |
 | Transcribe a 243 s memo, model loaded | 4.65 s |
 
+The model is also accurate on real Italian speech. The accuracy evaluation in `Tools/cohere-backend` scores 150 recordings of the FLEURS Italian test set (read Wikipedia sentences, CC BY 4.0, about 37 minutes) and three longer clips of 2, 5 and 8 minutes. The long clips matter because the model decodes 35 s pieces, so they check that no words are lost where two pieces meet. On an M4 Pro on 2026-12-19, with mlx-audio 0.6.12 in clean mode:
+
+| Weights | Word error rate | Character error rate | Real-time factor | Peak memory |
+|---|---|---|---|---|
+| bf16, the ones the app uses | 1.05% | 0.34% | 0.019 | 4.72 GB |
+| 8-bit | 1.08% | not reported | the same | 3.01 GB |
+
+A real-time factor of 0.019 means 52 minutes of audio took 59 s. The word error rate is 0.78% on the short recordings and 1.75% on the long clips, and no error in the long clips falls where two pieces meet. Most errors are foreign names, such as "Martelly" written "Martelli". The 8-bit weights save 1.7 GB but are no faster and change 3 of 153 texts, so the app keeps bf16. Read speech near 1% is close to the ceiling: this set catches regressions, but it does not stand for dictation full of English technical terms. The baseline is `Tools/cohere-backend/baselines/fleurs-it-v1-clean.json`.
+
 The worker holds about 4.5 GB of memory while it is alive. That is why the app stops it after 5 idle minutes instead of keeping it forever.
 
 The worker protocol is one JSON object per line in each direction. The app sends `{"id":2,"op":"transcribe","audio":"/…/Audio/3F2A….wav","language":"it","verbatim":false}` and reads back `{"id":2,"ok":true,"text":"…","seconds":1.87}`. The full protocol is in [the backend README](../Sources/WhisperNotes/Resources/CohereBackend/README.md).
@@ -48,7 +57,7 @@ The app knows whether the worker can run from three files alone, so the check co
 
 ## Components of the app
 
-The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+NotesFolder`, `+QuickCapture`, `+Selection` and `+Vocabulary`.
+The app is one library target, `WhisperNotesLib`, and a thin executable, `WhisperNotes`, that holds only the entry point and the declaration of the windows, the Settings window and the menu bar item. Everything else, menu commands included, is in the library. All state lives in one main-actor object, `AppState`, which every view reads. Each feature adds an extension file to it: `AppState+Transcription`, `+Audio`, `+Backend`, `+FolderNaming`, `+NotesFolder`, `+QuickCapture`, `+Selection` and `+Vocabulary`.
 
 The library's sources are grouped by area, and the tests in `Tests/WhisperNotesTests` mirror the same folders:
 
@@ -108,7 +117,7 @@ A take starts from the recording sheet, from the global shortcut or from the men
   <img src="diagrams/flow-recording-light.svg" alt="Sequence from recording to text: a press starts the take and loads the model; Stop saves the note with empty text and its folder at once; the worker returns the text, which gets the vocabulary and updates the note; a quick capture also copies the text to the clipboard">
 </picture>
 
-Takes differ only in the options they are saved with. That depends on one thing: whether a sheet is on screen when the take is saved, not on who started or stopped it. With a sheet, the take gets the title, folder and language chosen there. They are read at save time, so edits made while recording count, and a new folder name typed but not confirmed is created then. With no sheet, the take is a quick capture: a title such as "Recording 2026-12-18 15:30", no folder, the default language, and its text goes to the clipboard. So a take started by the shortcut and stopped in the sheet gets the sheet's choices, and so does a take started in the sheet and stopped by the shortcut. A recording the recorder had to stop on its own, for example because the input device went away, is saved the same way, once. Presses never go through the sheet, so they work with the main window closed.
+Takes differ only in the options they are saved with. That depends on one thing: whether a sheet is on screen when the take is saved, not on who started or stopped it. With a sheet, the take gets the title, folder and language chosen there. They are read at save time, so edits made while recording count, and a new folder name typed but not confirmed is created then. With no sheet, the take is a quick capture: a title such as "Recording 2026-12-18 15:30", no folder and the default language. Saving it does not move the editor: the note you had open stays selected, because the shortcut is often pressed while you type in another note. Its text goes to the clipboard when it arrives, but only if nothing else was copied since Stop. A 25-minute meeting takes many seconds to transcribe, and the text must not replace what you copied meanwhile. It stays in the note and in the menu bar's Copy Text. So a take started by the shortcut and stopped in the sheet gets the sheet's choices, and so does a take started in the sheet and stopped by the shortcut. A recording the recorder had to stop on its own, for example because the input device went away, is saved the same way, once. Presses never go through the sheet, so they work with the main window closed.
 
 Per-note transcription state lives in memory only: importing, transcribing, or failed with a message. A note with audio, empty text and no state is by definition "not transcribed". While a note waits for its text, its editor is read-only, so the result cannot overwrite what you type. An empty result becomes the failure "No speech detected in the recording." The Retry and Transcribe Again buttons both open a sheet that lets you pick a language and asks before it replaces existing text.
 
