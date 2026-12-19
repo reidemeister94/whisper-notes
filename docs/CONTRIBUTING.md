@@ -138,23 +138,21 @@ Two limits shape these rules. SwiftLint fails a file over 500 lines. On 2026-12-
 
 ## How to add a database migration
 
-The schema version is SQLite's `PRAGMA user_version`, and `Database.migrations` holds one SQL script per version. Entry n upgrades a database from version n to version n + 1, inside one transaction with the version bump. To change the schema, append an entry. For example, to store each note's language as version 3:
+The schema version is SQLite's `PRAGMA user_version`, and `Database.migrations` holds one SQL script per version. Entry n upgrades a database from version n to version n + 1, inside one transaction with the version bump. To change the schema, append an entry after the last one. For example, to give folders a color:
 
 ```swift
 static let migrations = [
     """
     CREATE TABLE IF NOT EXISTS folders ( ... );   // version 1, unchanged
     """,
+    // ... every later entry, unchanged
     """
-    CREATE TABLE vocabulary ( ... );               // version 2, unchanged
-    """,
-    """
-    ALTER TABLE transcriptions ADD COLUMN language TEXT;
+    ALTER TABLE folders ADD COLUMN color TEXT;
     """,
 ]
 ```
 
-Never edit an entry that has shipped. Users' databases already ran it, so an edit only makes new databases differ from old ones. Then add a test that creates a database at the previous version with `executeRawSQL`, opens it with `Database(path:)` and checks the upgrade and `schemaVersion`. `DatabaseVocabularyTests` shows the pattern for version 2. A migration that fails stops the app at launch, so test it on a copy of a real database too.
+A new table gets its own extension file, as `Database+Vocabulary.swift` does for `vocabulary`. Never edit an entry that has shipped. Users' databases already ran it, so an edit only makes new databases differ from old ones. Then add a test that creates a database at the previous version with `executeRawSQL`, opens it with `Database(path:)` and checks the upgrade and `schemaVersion`. `DatabaseVocabularyTests` shows the pattern for version 2, and `DatabaseTests` for the note's language and automatic title. Test the behavior, not the final version number: compare `schemaVersion` with `Database.migrations.count`. A migration that fails stops the app at launch, so test it on a copy of a real database too.
 
 ## How to change the backend pin
 
