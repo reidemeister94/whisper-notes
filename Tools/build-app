@@ -69,3 +69,8 @@ echo "To install:"
 echo "  cp -r ${APP_BUNDLE} /Applications/"
 echo ""
 echo "First launch: right-click > Open (to bypass Gatekeeper)"
+echo ""
+# The ad hoc signature changes with every build, and macOS ties the Accessibility permission to it.
+echo "If \"Paste the text into the app you were using\" is on: macOS treats this build as a new app."
+echo "  Remove WhisperNotes in System Settings > Privacy & Security > Accessibility and add it again,"
+echo "  or run: tccutil reset Accessibility com.local.whisper-notes"

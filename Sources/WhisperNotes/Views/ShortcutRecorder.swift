@@ -85,12 +85,19 @@ private struct QuickCaptureSettings: View {
                     .foregroundStyle(.red)
             }
             Toggle("Copy quick-capture text to clipboard", isOn: $capture.copiesText)
+            AutoPasteSettings(autoPaste: capture.autoPaste, copiesText: capture.copiesText)
             Text(
                 "Press the shortcut in any app to start recording and again to stop. The note is saved with no folder "
                     + "and transcribed in the background; the menu bar icon shows the progress."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+        // macOS sends no notice when the Accessibility permission changes; coming back from System Settings
+        // activates the app.
+        .onAppear { capture.autoPaste.refreshAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            capture.autoPaste.refreshAccess()
         }
     }
 }
