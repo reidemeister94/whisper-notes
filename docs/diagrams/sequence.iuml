@@ -1,0 +1,38 @@
+' Sequence diagrams: each participant takes the color of its C4 level, as in the container and component views.
+!include theme.iuml
+hide footbox
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 260
+skinparam sequence {
+    LifeLineBorderColor $LINE
+    GroupBorderColor $LINE
+    GroupBackgroundColor $PANEL
+    GroupHeaderFontColor $FG
+    GroupFontColor $MUTED
+    DividerBackgroundColor $PANEL
+    DividerBorderColor $LINE
+    DividerFontColor $FG
+}
+skinparam participant {
+    FontColor #ffffff
+    BorderColor $CONTAINER_LINE
+    BackgroundColor $CONTAINER
+}
+skinparam participant<<component>> {
+    FontColor #000000
+    BorderColor $COMPONENT_LINE
+    BackgroundColor $COMPONENT
+}
+skinparam participant<<external>> {
+    FontColor #ffffff
+    BorderColor $EXTERNAL_LINE
+    BackgroundColor $EXTERNAL
+}
+skinparam actor {
+    FontColor $FG
+    BorderColor $PERSON_LINE
+    BackgroundColor $PERSON
+}
+skinparam participantStereotypeFontSize 0
+skinparam participantStereotypeFontColor transparent

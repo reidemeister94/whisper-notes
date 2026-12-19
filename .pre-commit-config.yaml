@@ -31,3 +31,10 @@ repos:
         entry: swiftformat
         language: system
         types: [swift]
+      # the committed SVGs must match their diagram sources; needs only shasum
+      - id: diagrams
+        name: Diagrams match their sources
+        entry: Tools/diagrams --check
+        language: system
+        files: ^docs/diagrams/
+        pass_filenames: false

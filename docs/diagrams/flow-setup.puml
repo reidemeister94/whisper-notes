@@ -1,0 +1,29 @@
+@startuml
+!include sequence.iuml
+actor "You" as User
+participant "Settings" as Settings <<component>>
+participant "AppState" as State <<component>>
+participant "Setup script" as Script
+participant "Python Package\nIndex" as PyPI <<external>>
+participant "Hugging Face\nHub" as HF <<external>>
+
+User -> Settings: Download Speech Model
+Settings -> State: run the setup
+State -> State: find uv in /opt/homebrew/bin, /usr/local/bin,\n<U+007E>/.local/bin or <U+007E>/.cargo/bin
+alt uv not found
+  State --> Settings: "WhisperNotes needs uv", with the\ncommand that installs it
+else uv found
+  State -> State: stop the worker; status "installing"
+  State -> Script: start with bash, output read line by line
+  Script -> Script: remove the venv stamp
+  Script -> PyPI: uv venv --python 3.12,\nuv pip sync requirements.txt
+  PyPI --> Script: MLX-Audio 0.6.12 and its dependencies
+  Script -> Script: write venv/requirements.sha256
+  Script -> HF: first model load
+  HF --> Script: Cohere Transcribe 2, about 4.3 GB
+  Script --> Settings: every output line, the last 500 kept;\nthe phase reads from them
+  Script --> State: exit code
+  State -> State: check the files again
+  State --> Settings: "Installed, ready to transcribe"
+end
+@enduml

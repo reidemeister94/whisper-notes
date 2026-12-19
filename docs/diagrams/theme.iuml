@@ -1,0 +1,49 @@
+' Colors and fonts shared by every diagram. Tools/diagrams renders each one twice: as is for GitHub's light theme,
+' and with -DDARK=1 for its dark theme. The C4 fills are the same in both, because they read on either background.
+!ifdef DARK
+!$BG = "#0d1117"
+!$FG = "#e6edf3"
+!$MUTED = "#9198a1"
+!$LINE = "#8b949e"
+!$PANEL = "#161b22"
+!else
+!$BG = "#ffffff"
+!$FG = "#1f2328"
+!$MUTED = "#59636e"
+!$LINE = "#6e7781"
+!$PANEL = "#f6f8fa"
+!endif
+
+' C4 levels: a person, our system, a container (a process or a store), a component (a part of the app), anything external.
+!$PERSON = "#08427b"
+!$PERSON_LINE = "#073b6f"
+!$SYSTEM = "#1168bd"
+!$SYSTEM_LINE = "#3c7fc0"
+!$CONTAINER = "#438dd5"
+!$CONTAINER_LINE = "#3c7fc0"
+!$COMPONENT = "#85bbf0"
+!$COMPONENT_LINE = "#78a8d8"
+!$EXTERNAL = "#8a8a8a"
+!$EXTERNAL_LINE = "#6b6b6b"
+
+skinparam backgroundColor $BG
+skinparam defaultFontName Arial
+skinparam defaultFontColor $FG
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam arrowColor $LINE
+skinparam arrowFontColor $MUTED
+skinparam noteBackgroundColor $PANEL
+skinparam noteBorderColor $LINE
+skinparam noteFontColor $FG
+
+' Tables of the data model and folders of the file map: the container color for stores.
+skinparam class {
+    BackgroundColor $BG
+    BorderColor $CONTAINER_LINE
+    HeaderBackgroundColor $CONTAINER
+    FontColor #ffffff
+    AttributeFontColor $FG
+    ArrowColor $LINE
+}
+skinparam stereotypeCBackgroundColor $COMPONENT
