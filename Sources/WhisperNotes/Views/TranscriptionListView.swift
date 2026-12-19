@@ -6,9 +6,10 @@ struct TranscriptionListView: View {
 
     var body: some View {
         let notes = state.filteredTranscriptions
+        let search = state.search
         List(selection: $state.selectedNoteIds) {
             ForEach(notes) { note in
-                TranscriptionRow(transcription: note)
+                TranscriptionRow(transcription: note, search: search)
                     .tag(note.id)
                     .draggable(state.dragPayload(for: note.id)) {
                         DragPreview(count: state.selectedNoteIds.contains(note.id) ? state.selectedNoteIds.count : 1)
@@ -82,6 +83,8 @@ private struct DragPreview: View {
 
 struct TranscriptionRow: View {
     let transcription: Transcription
+    /// While a search is active, the matched words are bold and the second line shows the text around the first match.
+    var search: NoteSearch?
     @EnvironmentObject var state: AppState
 
     private static let timeFormatter: DateFormatter = {
@@ -99,7 +102,7 @@ struct TranscriptionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(transcription.title.isEmpty ? "Untitled" : transcription.title)
+                Text(title)
                     .font(.headline)
                     .foregroundStyle(transcription.title.isEmpty ? .secondary : .primary)
                     .lineLimit(1)
@@ -116,7 +119,7 @@ struct TranscriptionRow: View {
             HStack(spacing: 6) {
                 Text(date)
                     .monospacedDigit()
-                Text(transcription.preview.isEmpty ? "No text" : transcription.preview)
+                Text(excerpt)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -129,6 +132,19 @@ struct TranscriptionRow: View {
         .padding(.vertical, 4)
     }
 
+    private var title: AttributedString {
+        if transcription.title.isEmpty { return AttributedString("Untitled") }
+        return search?.highlighted(transcription.title) ?? AttributedString(transcription.title)
+    }
+
+    /// The opening line of the text, or while searching the passage around the first match in it.
+    private var excerpt: AttributedString {
+        if let passage = search?.passage(in: transcription.content) { return passage }
+        let preview = transcription.preview
+        if preview.isEmpty { return AttributedString("No text") }
+        return search?.highlighted(preview) ?? AttributedString(preview)
+    }
+
     /// Folder and tags, quiet; the folder only where the list mixes folders.
     private var details: some View {
         HStack(spacing: 8) {
@@ -138,7 +154,7 @@ struct TranscriptionRow: View {
             ForEach(transcription.tags.prefix(3)) { tag in
                 HStack(spacing: 3) {
                     Circle().fill(Color(hex: tag.color)).frame(width: 7, height: 7)
-                    Text(tag.name)
+                    Text(search?.highlighted(tag.name) ?? AttributedString(tag.name))
                 }
             }
         }

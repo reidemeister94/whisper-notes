@@ -28,6 +28,9 @@ public final class AppState: ObservableObject {
         didSet { dropHiddenNotesFromSelection() }
     }
 
+    /// The notes folded for search, kept between keystrokes.
+    let searchIndex = SearchIndex()
+
     /// Draft of the selected note, bound to the editor. It is saved `autosaveDelay` after the last edit,
     /// and at once when the selection changes or the app quits.
     let draft = NoteDraft()
@@ -249,36 +252,6 @@ public final class AppState: ObservableObject {
         let visible = selectedNoteIds.intersection(filteredTranscriptions.lazy.map(\.id))
         if visible != selectedNoteIds {
             selectedNoteIds = visible
-        }
-    }
-
-    // MARK: - Filtered transcriptions
-
-    var filteredTranscriptions: [Transcription] {
-        var list = transcriptions.filter(matchesSidebar)
-
-        if !searchText.isEmpty {
-            // Ignores case and accents ("perche" finds "perché") without copying each note.
-            list = list.filter {
-                $0.title.localizedStandardContains(searchText) || $0.content.localizedStandardContains(searchText)
-            }
-        }
-
-        return list
-    }
-
-    private func matchesSidebar(_ t: Transcription) -> Bool {
-        switch sidebarSelection {
-        case .all, nil:
-            true
-        case .favorites:
-            t.isFavorite
-        case .recent:
-            t.createdAt >= Date().addingTimeInterval(-7 * 86400)
-        case let .folder(id):
-            t.folderId == (id == SidebarSelection.uncategorizedFolderID ? nil : id)
-        case let .tag(id):
-            t.tags.contains { $0.id == id }
         }
     }
 
