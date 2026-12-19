@@ -90,21 +90,60 @@ final class AppStateResumeTests {
         #expect(workers.launched.isEmpty)
     }
 
-    /// The rule against loops: a failure never queues the note again. It keeps its error and Retry until the next
-    /// launch or install, which try it once more.
-    @Test func aNoteWithNoSpeechIsTriedOncePerLaunch() async throws {
+    /// Each pass loads the model, about 5 GB for 5 minutes: a muted recording must not cost that at every launch.
+    /// The worker's final answer is stored, so the note says why it has no text and keeps Retry.
+    @Test func aNoteWithNoSpeechIsNotQueuedAgainAtTheNextLaunch() async throws {
         workers.respond = { worker, request in worker.answer(request, text: "") }
         let state = try makeAppState()
         let id = try waitingNote(in: state, language: "it")
 
         state.resumeTranscriptions()
         await eventually { state.transcriptionStates[id] == .failed(AppState.noSpeechMessage) }
-        #expect(workers.requests.count == 1)
+        #expect(note(id, in: state)?.transcribedAt != nil)
 
         let nextLaunch = try makeAppState()
         nextLaunch.resumeTranscriptions()
-        await eventually { nextLaunch.transcriptionStates[id] == .failed(AppState.noSpeechMessage) }
-        #expect(workers.requests.count == 2)
+
+        #expect(nextLaunch.transcriptionStates[id] == nil)
+        #expect(workers.requests.count == 1)
+        let stored = try #require(note(id, in: nextLaunch))
+        #expect(stored.hasNoSpeech)
+        #expect(!stored.isWaitingForText)
+    }
+
+    @Test func anInstallDoesNotQueueANoteTheWorkerFoundEmpty() async throws {
+        workers.respond = { worker, request in worker.answer(request, text: "") }
+        let state = try makeAppState()
+        let id = try waitingNote(in: state, language: "it")
+        state.resumeTranscriptions()
+        await eventually { state.transcriptionStates[id] == .failed(AppState.noSpeechMessage) }
+
+        let stamp = try TestBackend.shasum(#require(state.backend.requirementsURL))
+        state.backend.setupScriptURL = try writeScript("echo \(stamp) > '\(state.backend.stampURL.path)'")
+        state.runBackendSetup(uvPath: "/opt/uv-test/uv")
+        await eventually { state.setupRun?.isRunning == false }
+
+        #expect(state.transcriptionStates[id] == .failed(AppState.noSpeechMessage))
+        #expect(workers.requests.filter { $0.op == "transcribe" }.count == 1)
+    }
+
+    /// New audio needs its own answer: an import attaches it to a note that had none.
+    @Test func newAudioClearsTheStoredAnswer() throws {
+        let state = try makeAppState()
+        let id = try #require(state.createTranscription(
+            title: "Import", content: "", folderId: nil, duration: 0, audioFilename: nil
+        ))
+        var stored = try #require(note(id, in: state))
+        stored.transcribedAt = Date()
+        state.updateTranscription(stored)
+        #expect(note(id, in: state)?.transcribedAt != nil)
+
+        stored = try #require(note(id, in: state))
+        stored.audioFilename = "new.wav"
+        state.updateTranscription(stored)
+
+        #expect(note(id, in: state)?.transcribedAt == nil)
+        #expect(note(id, in: state)?.isWaitingForText == true)
     }
 
     private func writeScript(_ body: String) throws -> URL {

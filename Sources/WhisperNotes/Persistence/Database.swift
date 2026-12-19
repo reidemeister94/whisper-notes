@@ -101,6 +101,7 @@ public final class Database {
         """
         ALTER TABLE transcriptions ADD COLUMN language TEXT;
         ALTER TABLE transcriptions ADD COLUMN automatic_title INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE transcriptions ADD COLUMN transcribed_at TEXT;
         UPDATE transcriptions SET automatic_title = 1
         WHERE content = '' AND audio_filename IS NOT NULL
           AND (title GLOB 'Recording [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]'
@@ -318,7 +319,7 @@ public final class Database {
 
         let sql = """
         SELECT id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at,
-               language, automatic_title
+               language, automatic_title, transcribed_at
         FROM transcriptions ORDER BY created_at DESC
         """
         guard let stmt = prepare(sql) else { return [] }
@@ -338,7 +339,8 @@ public final class Database {
                 updatedAt: parseDate(column(stmt, index: 8)),
                 tags: tagMap[tid] ?? [],
                 language: column(stmt, index: 9),
-                hasAutomaticTitle: sqlite3_column_int(stmt, 10) != 0
+                hasAutomaticTitle: sqlite3_column_int(stmt, 10) != 0,
+                transcribedAt: column(stmt, index: 11).map(parseDate)
             ))
         }
         return result
@@ -348,8 +350,8 @@ public final class Database {
         try transaction {
             let sql = """
             INSERT INTO transcriptions (id, title, content, folder_id, is_favorite, duration, audio_filename, created_at, updated_at,
-                                        language, automatic_title)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        language, automatic_title, transcribed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
             try run(sql) { stmt in
                 bind(stmt, index: 1, value: t.id.uuidString)
@@ -363,6 +365,7 @@ public final class Database {
                 bind(stmt, index: 9, value: dateStr(t.updatedAt))
                 bind(stmt, index: 10, value: t.language)
                 bindInt(stmt, index: 11, value: t.hasAutomaticTitle ? 1 : 0)
+                bind(stmt, index: 12, value: t.transcribedAt.map(dateStr))
             }
             try syncTags(transcriptionId: t.id, tags: t.tags)
         }
@@ -384,7 +387,7 @@ public final class Database {
     private func writeUpdate(_ t: Transcription) throws {
         let sql = """
         UPDATE transcriptions SET title=?, content=?, folder_id=?, is_favorite=?, duration=?, audio_filename=?, updated_at=?,
-                                  language=?, automatic_title=?
+                                  language=?, automatic_title=?, transcribed_at=?
         WHERE id=?
         """
         try run(sql) { stmt in
@@ -397,7 +400,8 @@ public final class Database {
             bind(stmt, index: 7, value: dateStr(t.updatedAt))
             bind(stmt, index: 8, value: t.language)
             bindInt(stmt, index: 9, value: t.hasAutomaticTitle ? 1 : 0)
-            bind(stmt, index: 10, value: t.id.uuidString)
+            bind(stmt, index: 10, value: t.transcribedAt.map(dateStr))
+            bind(stmt, index: 11, value: t.id.uuidString)
         }
         try syncTags(transcriptionId: t.id, tags: t.tags)
     }

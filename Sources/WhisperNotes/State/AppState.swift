@@ -280,6 +280,10 @@ public final class AppState: ObservableObject {
 
         var updated = t
         updated.updatedAt = Date()
+        // New audio has had no answer from the worker yet.
+        if updated.audioFilename != old?.audioFilename {
+            updated.transcribedAt = nil
+        }
         guard persist({ try db.updateTranscription(updated) }) else { return }
 
         notesFolder.write(

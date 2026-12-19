@@ -55,20 +55,11 @@ struct TranscriptionStatusBanner: View {
                 )
             }
         case let .failed(message):
-            row {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                Text(message).textSelection(.enabled)
-                Spacer()
-                // A model that is not ready is fixed in Settings; retrying first would fail the same way.
-                if state.backendStatus.isReady {
-                    transcribeButton("Retry…")
-                } else {
-                    OpenSettingsButton()
-                }
-            }
-        case nil where note.content.isEmpty && note.audioFilename != nil:
+            failureRow(message)
+        // After a relaunch the stored answer still says why the note has no text, so it never reads as waiting.
+        case nil where note.hasNoSpeech:
+            failureRow(AppState.noSpeechMessage)
+        case nil where note.isWaitingForText:
             row {
                 Image(systemName: "waveform")
                     .foregroundStyle(.secondary)
@@ -105,6 +96,22 @@ struct TranscriptionStatusBanner: View {
         }
     }
 
+    private func failureRow(_ message: String) -> some View {
+        row {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(message).textSelection(.enabled)
+            Spacer()
+            // A model that is not ready is fixed in Settings; retrying first would fail the same way.
+            if state.backendStatus.isReady {
+                transcribeButton("Retry…")
+            } else {
+                OpenSettingsButton()
+            }
+        }
+    }
+
     private func transcribeButton(_ title: String) -> some View {
         Button(title) { state.transcriptionRequestNoteId = note.id }
             .controlSize(.small)
@@ -128,7 +135,9 @@ struct TranscriptionRowBadge: View {
                 .help(TranscriptionStatusBanner.transcribingText(progress))
         case let .failed(message):
             badge(help: message)
-        case nil where note.content.isEmpty && note.audioFilename != nil:
+        case nil where note.hasNoSpeech:
+            badge(help: AppState.noSpeechMessage)
+        case nil where note.isWaitingForText:
             badge(help: "Not transcribed yet")
         case nil:
             EmptyView()

@@ -183,6 +183,18 @@ final class DatabaseTests {
         #expect(db.fetchTranscriptions().first?.hasAutomaticTitle == false)
     }
 
+    @Test func aNoteKeepsWhenTheWorkerLastAnswered() throws {
+        var t = makeTranscription(title: "Muted", audioFilename: "m.wav")
+        try db.insertTranscription(t)
+        #expect(db.fetchTranscriptions().first?.transcribedAt == nil)
+
+        let answered = Date(timeIntervalSince1970: 1_797_000_000.25)
+        t.transcribedAt = answered
+        try db.updateTranscription(t)
+
+        #expect(db.fetchTranscriptions().first?.transcribedAt == answered)
+    }
+
     @Test func aNoteWithoutALanguageReadsAsNone() throws {
         try db.insertTranscription(makeTranscription(title: "Typed"))
         #expect(db.fetchTranscriptions().first?.language == nil)

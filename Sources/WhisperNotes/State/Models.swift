@@ -16,12 +16,15 @@ public struct Transcription: Identifiable, Hashable {
     public var language: String?
     /// The title is the app's, not the user's: a dated one until the text arrives, then its first words.
     public var hasAutomaticTitle: Bool
+    /// When the worker last gave a final answer for this audio, empty text included; nil until then and when the
+    /// note gets new audio. Only notes without one are transcribed unattended.
+    public var transcribedAt: Date?
 
     public init(
         id: UUID, title: String, content: String, folderId: UUID?,
         isFavorite: Bool, duration: TimeInterval, audioFilename: String?,
         createdAt: Date, updatedAt: Date, tags: [Tag],
-        language: String? = nil, hasAutomaticTitle: Bool = false
+        language: String? = nil, hasAutomaticTitle: Bool = false, transcribedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -35,6 +38,7 @@ public struct Transcription: Identifiable, Hashable {
         self.tags = tags
         self.language = language
         self.hasAutomaticTitle = hasAutomaticTitle
+        self.transcribedAt = transcribedAt
     }
 }
 
@@ -79,6 +83,16 @@ public struct Tag: Identifiable, Hashable {
 }
 
 extension Transcription {
+    /// Audio the worker has not answered for yet: the launch and install passes transcribe it.
+    var isWaitingForText: Bool {
+        content.isEmpty && audioFilename != nil && transcribedAt == nil
+    }
+
+    /// The worker answered for this audio with no text: it found no speech.
+    var hasNoSpeech: Bool {
+        content.isEmpty && audioFilename != nil && transcribedAt != nil
+    }
+
     /// More than a list row shows; a transcript is often one 20,000-character line, too slow to lay out per row.
     static let previewLength = 200
 

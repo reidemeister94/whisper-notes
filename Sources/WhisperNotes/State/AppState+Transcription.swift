@@ -107,13 +107,13 @@ extension AppState {
         }
     }
 
-    /// Finishes what a quit, a crash or a missing speech model left: every note with audio and no text is queued,
-    /// newest first, in its own language. It runs at launch and after an install, never after a failure, so a note
-    /// that keeps failing (no speech in it) is tried once per launch or install and otherwise keeps its error.
+    /// Finishes what a quit, a crash or a missing speech model left: every note whose audio the worker has not
+    /// answered for is queued, newest first, in its own language. It runs at launch and after an install, never after
+    /// a failure. A note the worker found empty keeps its "no speech" message and Retry and is not queued again.
     func resumeTranscriptions() {
         refreshBackendStatus()
         guard backendStatus.isReady else { return }
-        for note in transcriptions where note.content.isEmpty && note.audioFilename != nil {
+        for note in transcriptions where note.isWaitingForText {
             transcribe(noteId: note.id, language: transcriptionLanguage(of: note))
         }
     }
@@ -153,16 +153,19 @@ extension AppState {
             transcriptionStates[noteId] = nil
             return
         }
-        guard !text.isEmpty else {
-            transcriptionStates[noteId] = .failed(Self.noSpeechMessage)
-            return
-        }
         // The editor was read-only, so a pending draft holds at most a title edit. Save it first, or its
         // stale content would overwrite the text at the next autosave.
         if selectedTranscriptionId == noteId {
             flushDraft()
         }
         guard var note = transcriptions.first(where: { $0.id == noteId }) else { return }
+        // An empty answer is final too, so a note with no speech is not transcribed again at every launch.
+        note.transcribedAt = Date()
+        guard !text.isEmpty else {
+            updateTranscription(note)
+            transcriptionStates[noteId] = .failed(Self.noSpeechMessage)
+            return
+        }
         note.content = applyVocabulary(to: text)
         if note.hasAutomaticTitle, let title = NoteTitle.fromText(note.content) {
             note.title = title
