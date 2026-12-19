@@ -6,6 +6,7 @@ WHISPER_NOTES_COHERE_PYTHON=/path/to/venv/bin/python uv run pytest tests/test_in
 import json
 import os
 import subprocess
+import wave
 from pathlib import Path
 
 import pytest
@@ -70,3 +71,50 @@ def test_worker_serves_speech_noise_and_errors_then_exits_on_eof(
     assert texts == dict.fromkeys(NO_SPEECH, "")
     assert missing["ok"] is False
     assert verbatim["ok"] is True and verbatim["text"]
+
+
+BATCHED_EQUALS_UPSTREAM = """
+import json, sys
+import cohere_transcribe as backend
+backend.BATCH_SIZE = 2  # Several batches, the last one short.
+transcriber = backend.load_model(backend.DEFAULT_MODEL_ID, lambda: None)
+for path in sys.argv[1:]:
+    progress = []
+    batched = transcriber.transcribe(
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS,
+        on_progress=lambda done, total: progress.append([done, total]),
+    )
+    upstream = transcriber.model.generate(
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS
+    ).text
+    print(json.dumps({"batched": batched, "upstream": upstream, "progress": progress}))
+"""
+
+
+def test_batched_decoding_gives_upstream_text(fixtures: dict[str, Path], tmp_path: Path) -> None:
+    # Five copies of the long fixture make several 35 s pieces, cut at different points.
+    speech = tmp_path / "speech_x5.wav"
+    with wave.open(str(fixtures["speech_long"])) as audio:
+        frames = audio.readframes(audio.getnframes())
+    with wave.open(str(speech), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(bench.RATE)
+        audio.writeframes(frames * 5)
+    paths = [speech, fixtures["speech_short"], fixtures["noise_loud_60s"]]
+    result = subprocess.run(
+        [str(PYTHON), "-c", BATCHED_EQUALS_UPSTREAM, *map(str, paths)],
+        cwd=bench.SCRIPT.parent,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=True,
+    )
+    long, short, noise = map(json.loads, result.stdout.splitlines())
+    for reply in (long, short, noise):
+        assert reply["batched"] == reply["upstream"]
+    total = long["progress"][-1][1]
+    assert total > 2
+    assert long["progress"] == [[min(done, total), total] for done in range(2, total + 2, 2)]
+    assert short["progress"] == [] and noise["batched"] == ""

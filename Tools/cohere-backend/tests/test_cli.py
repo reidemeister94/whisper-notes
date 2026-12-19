@@ -55,9 +55,9 @@ def test_one_shot_prints_only_the_text(
     seen: dict[str, object] = {}
 
     class Model:
-        def generate(self, path: str, **kwargs: object) -> types.SimpleNamespace:
+        def transcribe(self, path: str, *, on_progress: object, **kwargs: object) -> str:
             seen.update(kwargs, path=path)
-            return types.SimpleNamespace(text=" testo \n")
+            return " testo \n"
 
     def loader(model_id: str, on_download: object) -> Model:
         seen["model_id"] = model_id
@@ -140,7 +140,7 @@ def fake_libraries(monkeypatch: pytest.MonkeyPatch, cached: bool) -> list[tuple]
 def test_cached_model_loads_from_disk_without_network(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_libraries(monkeypatch, cached=True)
     downloads: list[bool] = []
-    assert backend.load_model("org/m", lambda: downloads.append(True)) == "model"
+    assert backend.load_model("org/m", lambda: downloads.append(True)).model == "model"
     assert calls == [
         (
             "snapshot_download",
@@ -157,6 +157,6 @@ def test_missing_model_announces_the_download_then_lets_mlx_audio_fetch_it(
 ) -> None:
     calls = fake_libraries(monkeypatch, cached=False)
     downloads: list[bool] = []
-    assert backend.load_model("org/m", lambda: downloads.append(True)) == "model"
+    assert backend.load_model("org/m", lambda: downloads.append(True)).model == "model"
     assert calls[-1] == ("load", "org/m")
     assert downloads == [True]

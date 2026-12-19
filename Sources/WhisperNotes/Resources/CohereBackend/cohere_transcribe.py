@@ -19,21 +19,27 @@ import traceback
 from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol, TextIO, cast
+from typing import Any, Protocol, TextIO
 
 DEFAULT_MODEL_ID = "CohereLabs/cohere-transcribe-2.0"
 # The model decodes 35 s pieces; fast Italian speech used up to 177 tokens per piece in
 # clean mode, and verbatim text needs more.
 MAX_TOKENS = 512
 SETUP_HINT = "MLX-Audio is missing. Run the setup command shown in Settings."
+# Upstream's cuts: 35 s pieces, each ending at the quietest 0.1 s window of its last 5 s.
+CHUNK_SECONDS = 35
+SEARCH_SECONDS = 5
+QUIET_WINDOW = 1600
+BATCH_SIZE = 8
 
-
-class Output(Protocol):
-    text: str
+Progress = Callable[[int, int], None]
 
 
 class SpeechModel(Protocol):
-    def generate(self, audio: str, **kwargs: Any) -> Output: ...
+    def transcribe(
+        self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
+        on_progress: Progress,
+    ) -> str: ...  # fmt: skip
 
 
 Loader = Callable[[str, Callable[[], None]], SpeechModel]
@@ -63,17 +69,142 @@ def load_model(model_id: str, on_download: Callable[[], None]) -> SpeechModel:
     except LocalEntryNotFoundError:
         on_download()
         source = model_id
-    return cast(SpeechModel, load(source))  # load() is typed as a generic nn.Module.
+    return BatchedTranscriber(load(source))
 
 
-def transcribe(model: SpeechModel, audio: Path, *, language: str, verbatim: bool) -> str:
-    output = model.generate(
+def transcribe(
+    model: SpeechModel,
+    audio: Path,
+    *,
+    language: str,
+    verbatim: bool,
+    on_progress: Progress = lambda done, total: None,
+) -> str:
+    text = model.transcribe(
         str(audio),
         language=language,
         transcript_mode="verbatim" if verbatim else "clean",
         max_tokens=MAX_TOKENS,
+        on_progress=on_progress,
     )
-    return output.text.strip()
+    return text.strip()
+
+
+def chunk_bounds(
+    length: int, rate: int, energies: Callable[[list[int]], list[float]]
+) -> list[tuple[int, int]]:
+    """The (start, end) samples of each piece, cut where upstream cuts them.
+
+    `energies` gives the mean square of the QUIET_WINDOW samples at each start.
+    """
+    bounds, position = [], 0
+    while position < length:
+        end = min(position + CHUNK_SECONDS * rate, length)
+        if end < length:
+            candidates = list(range(end - SEARCH_SECONDS * rate, end - QUIET_WINDOW, QUIET_WINDOW))
+            levels = energies(candidates)
+            end = candidates[min(range(len(levels)), key=levels.__getitem__)]
+        bounds.append((position, end))
+        position = end
+    return bounds
+
+
+def batches[T](items: list[T], size: int) -> list[list[T]]:
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+def until_end(rows: list[list[int]], end: int) -> list[list[int]]:
+    """Each row's tokens before its first end token; a row decoded on after it finished."""
+    return [row[: row.index(end)] if end in row else row for row in rows]
+
+
+class BatchedTranscriber:
+    """Cohere Transcribe 2 with several pieces of one recording decoded together.
+
+    It mirrors Model.generate of mlx-audio 0.6.12 (stt/models/cohere_asr_v2), the version
+    requirements.txt pins, without word timestamps: same pieces, prompt, token budget and
+    joining. Upstream decodes one piece at a time and reads every token back to the CPU; a
+    batch-1 step is bound by memory bandwidth, so BATCH_SIZE rows cost little more than one.
+    """
+
+    def __init__(self, model: Any) -> None:
+        self.model = model
+
+    def transcribe(
+        self, audio: str, *, language: str, transcript_mode: str, max_tokens: int,
+        on_progress: Progress,
+    ) -> str:  # fmt: skip
+        from mlx_audio.stt.utils import load_audio
+
+        model = self.model
+        waveform = load_audio(audio, sr=model.sample_rate)
+        if len(waveform) == 0:
+            return ""
+        prompt = model.prompt_tokens(language or "auto", transcript_mode)
+        positions = model.config.decoder_config.get("max_position_embeddings", 4096)
+        budget = min(max_tokens, positions - len(prompt))
+        bounds = chunk_bounds(len(waveform), model.sample_rate, self.energies(waveform))
+        texts: list[str] = []
+        for batch in batches(bounds, BATCH_SIZE):
+            texts += self.transcribe_pieces([waveform[a:b] for a, b in batch], prompt, budget)
+            if len(bounds) > 1:
+                on_progress(len(texts), len(bounds))
+        return self.join(texts, language)
+
+    @staticmethod
+    def energies(waveform: Any) -> Callable[[list[int]], list[float]]:
+        import mlx.core as mx
+
+        def levels(starts: list[int]) -> list[float]:
+            # Upstream's expression, one window at a time, so the values match it bit for bit.
+            means = [mx.mean(waveform[i : i + QUIET_WINDOW] ** 2) for i in starts]
+            mx.eval(means)
+            return [float(mean.item()) for mean in means]
+
+        return levels
+
+    def transcribe_pieces(self, pieces: list[Any], prompt: list[int], budget: int) -> list[str]:
+        model = self.model
+        features, lengths = model._frontend(pieces)
+        dtype = model.model["encoder"].subsampler.layers[0].weight.dtype
+        encoded, valid, _ = model.encode(features.astype(dtype), lengths)
+        memory = model.model["decoder"].proj(encoded)
+        rows = self.decode(memory, valid, prompt, budget)
+        return [model._tokenizer.decode(row, skip_special_tokens=True).strip() for row in rows]
+
+    def decode(self, memory: Any, valid: Any, prompt: list[int], budget: int) -> list[list[int]]:
+        """Greedy decoding of every row in step until all rows have ended.
+
+        The CPU checks the end of step n while the GPU runs step n+1, so it never waits for a
+        token; a row that ended keeps decoding and its extra tokens are dropped.
+        """
+        import mlx.core as mx
+
+        model, end = self.model, self.model.config.eos_token_id
+        cache = model.make_cache()
+        ids = mx.array([prompt] * memory.shape[0])
+        ended = mx.zeros((memory.shape[0],), dtype=mx.bool_)
+        steps, previous = [], None
+        for _ in range(budget):
+            token = mx.argmax(model.decode(ids, memory, valid, cache)[:, -1], axis=-1)
+            ended = ended | (token == end)
+            all_ended = mx.all(ended)
+            mx.async_eval(token, all_ended)
+            steps.append(token)
+            ids = token[:, None]
+            if previous is not None and previous.item():
+                break
+            previous = all_ended
+        return until_end(mx.stack(steps, axis=1).tolist(), end)
+
+    @staticmethod
+    def join(texts: list[str], language: str) -> str:
+        from mlx_audio.stt.models.cohere_asr_v2.alignment import _is_chinese_or_japanese_script
+
+        no_space = language in ("ja", "zh") or (
+            language in (None, "auto") and _is_chinese_or_japanese_script("".join(texts))
+        )
+        return ("" if no_space else " ").join(texts)
 
 
 def describe(exc: BaseException) -> str:
@@ -110,7 +241,14 @@ class Worker:
             if not audio.is_file():
                 raise RequestError(f"Audio file not found: {audio}")
             model = self.ensure_model(request_id)
-            return {"text": transcribe(model, audio, language=language, verbatim=verbatim)}
+
+            def progress(done: int, total: int) -> None:
+                self.emit({"id": request_id, "event": "progress", "done": done, "total": total})
+
+            text = transcribe(
+                model, audio, language=language, verbatim=verbatim, on_progress=progress
+            )
+            return {"text": text}
         raise RequestError(f"Unknown op: {op!r}")
 
     def handle(self, line: str) -> dict[str, Any]:
