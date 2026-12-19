@@ -3,8 +3,13 @@ import AppKit
 enum NoteTranscriptionState: Equatable {
     /// An imported file is being converted; the note has no audio yet.
     case importing
-    case transcribing
+    /// `progress` is the share of the audio done, from 0 to 1; the worker reports it only for audio longer than one piece.
+    case transcribing(progress: Double?)
     case failed(String)
+
+    var isTranscribing: Bool {
+        if case .transcribing = self { true } else { false }
+    }
 }
 
 enum TranscriptStyle: String, CaseIterable, Identifiable {
@@ -76,11 +81,13 @@ extension AppState {
             transcriptionStates[noteId] = .failed(backendStatus.message)
             return
         }
-        transcriptionStates[noteId] = .transcribing
+        transcriptionStates[noteId] = .transcribing(progress: nil)
         let verbatim = transcriptStyle == .verbatim
         Task {
             do {
-                let text = try await engine.transcribe(audioURL: audio, language: language, verbatim: verbatim)
+                let text = try await engine.transcribe(audioURL: audio, language: language, verbatim: verbatim) {
+                    self.showProgress(done: $0, of: $1, for: noteId)
+                }
                 applyTranscript(text, to: noteId)
             } catch {
                 transcriptionStates[noteId] = noteExists(noteId) ? .failed(error.localizedDescription) : nil
@@ -109,6 +116,11 @@ extension AppState {
     func stopBackgroundWork() {
         engine.shutdown()
         setupProcess?.terminate()
+    }
+
+    private func showProgress(done: Int, of total: Int, for noteId: UUID) {
+        guard transcriptionStates[noteId]?.isTranscribing == true, total > 0 else { return }
+        transcriptionStates[noteId] = .transcribing(progress: Double(done) / Double(total))
     }
 
     private func applyTranscript(_ text: String, to noteId: UUID) {

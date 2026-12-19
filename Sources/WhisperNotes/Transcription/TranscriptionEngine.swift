@@ -9,6 +9,9 @@ protocol WorkerProcess: AnyObject {
     func terminate()
 }
 
+/// Pieces done and their total, for a transcription longer than one piece.
+typealias TranscriptionProgressHandler = @MainActor (_ done: Int, _ total: Int) -> Void
+
 /// Starts a worker. Its stdout lines, then its exit code, arrive on the main actor in order.
 typealias WorkerLauncher = @MainActor (
     _ onLine: @escaping @MainActor (String) -> Void,
@@ -72,6 +75,7 @@ final class TranscriptionEngine {
     private struct InFlight {
         let id: Int
         let continuation: CheckedContinuation<WorkerReply, Error>
+        let onProgress: TranscriptionProgressHandler?
         var timeout: Task<Void, Never>?
     }
 
@@ -99,14 +103,17 @@ final class TranscriptionEngine {
         _ = try await enqueue(WorkerRequest(op: "load"), timeout: timeoutFloor)
     }
 
-    func transcribe(audioURL: URL, language: String, verbatim: Bool) async throws -> String {
+    /// `onProgress` gets the pieces done and their total after each batch, only for audio longer than one piece.
+    func transcribe(
+        audioURL: URL, language: String, verbatim: Bool, onProgress: TranscriptionProgressHandler? = nil
+    ) async throws -> String {
         let request = WorkerRequest(
             op: "transcribe",
             audio: audioURL.path,
             language: CohereBackend.backendLanguage(language),
             verbatim: verbatim
         )
-        let reply = try await enqueue(request, timeout: timeoutFloor + audioDuration(audioURL))
+        let reply = try await enqueue(request, timeout: timeoutFloor + audioDuration(audioURL), onProgress: onProgress)
         return reply.text ?? ""
     }
 
@@ -131,7 +138,9 @@ final class TranscriptionEngine {
 
     // MARK: - Queue
 
-    private func enqueue(_ request: WorkerRequest, timeout: TimeInterval) async throws -> WorkerReply {
+    private func enqueue(
+        _ request: WorkerRequest, timeout: TimeInterval, onProgress: TranscriptionProgressHandler? = nil
+    ) async throws -> WorkerReply {
         idleTask?.cancel()
         queuedCount += 1
         defer {
@@ -145,20 +154,22 @@ final class TranscriptionEngine {
             guard self.stopCount == stopsAtEnqueue, !self.isShutDown else {
                 throw TranscriptionEngineError.workerExited(SIGTERM)
             }
-            return try await self.send(request, timeout: timeout)
+            return try await self.send(request, timeout: timeout, onProgress: onProgress)
         }
         queueTail = Task { _ = try? await task.value }
         return try await task.value
     }
 
-    private func send(_ request: WorkerRequest, timeout: TimeInterval) async throws -> WorkerReply {
+    private func send(
+        _ request: WorkerRequest, timeout: TimeInterval, onProgress: TranscriptionProgressHandler?
+    ) async throws -> WorkerReply {
         let worker = try runningWorker()
         nextId += 1
         var request = request
         request.id = nextId
         let line = try JSONEncoder().encode(request)
         let reply = try await withCheckedThrowingContinuation { continuation in
-            inFlight = InFlight(id: request.id, continuation: continuation)
+            inFlight = InFlight(id: request.id, continuation: continuation, onProgress: onProgress)
             do {
                 try worker.send(line)
                 inFlight?.timeout = startTimeout(id: request.id, seconds: timeout)
@@ -195,11 +206,16 @@ final class TranscriptionEngine {
               let pending = inFlight, reply.id == pending.id
         else { return }
         if let event = reply.event {
-            if event == "downloading" {
+            switch event {
+            case "downloading":
                 // A 4 GB download has no predictable length; the request waits for its answer.
                 pending.timeout?.cancel()
                 inFlight?.timeout = nil
                 isDownloading = true
+            case "progress":
+                if let done = reply.done, let total = reply.total { pending.onProgress?(done, total) }
+            default:
+                break
             }
             return
         }
@@ -266,4 +282,6 @@ private struct WorkerReply: Decodable {
     let text: String?
     let error: String?
     let event: String?
+    let done: Int?
+    let total: Int?
 }

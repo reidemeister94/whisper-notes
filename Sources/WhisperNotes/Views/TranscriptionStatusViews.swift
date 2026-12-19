@@ -45,13 +45,13 @@ struct TranscriptionStatusBanner: View {
                 ProgressView().controlSize(.small)
                 Text("Importing…")
             }
-        case .transcribing:
+        case let .transcribing(progress):
             row {
                 ProgressView().controlSize(.small)
                 Text(
                     state.isDownloadingModel
                         ? "Downloading the speech model, about \(SpeechModel.downloadSize). This happens once."
-                        : "Transcribing…"
+                        : Self.transcribingText(progress)
                 )
             }
         case let .failed(message):
@@ -82,6 +82,11 @@ struct TranscriptionStatusBanner: View {
         }
     }
 
+    static func transcribingText(_ progress: Double?) -> String {
+        guard let progress else { return "Transcribing…" }
+        return "Transcribing… \(Int(progress * 100))%"
+    }
+
     private func row(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) { content() }
@@ -110,10 +115,10 @@ struct TranscriptionRowBadge: View {
             ProgressView()
                 .controlSize(.mini)
                 .help("Importing")
-        case .transcribing:
+        case let .transcribing(progress):
             ProgressView()
                 .controlSize(.mini)
-                .help("Transcribing")
+                .help(TranscriptionStatusBanner.transcribingText(progress))
         case let .failed(message):
             badge(help: message)
         case nil where note.content.isEmpty && note.audioFilename != nil:
