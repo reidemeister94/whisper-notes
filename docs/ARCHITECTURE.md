@@ -252,7 +252,7 @@ A save writes only the edited title and text onto the current version of the not
 
 ### First-run setup
 
-At first launch a welcome sheet asks for your main language, because the model does not detect it. Every language list names the 14 languages once, and the app's language starts as Italian. There is no automatic entry, which would only be a second name for Italian, and an "auto" saved by an older version reads as Italian.
+At first launch a welcome sheet asks for your main language. The model uses it as a hint, not a filter: on 2026-12-19, with Italian set, an English and a French sentence came out exactly as with automatic detection. On the 153 FLEURS Italian clips, automatic detection raised the word error rate from 1.05% to 1.10%, with two foreign names written differently. So every language list names the 14 languages once, the app's language starts as Italian, and there is no automatic entry. An "auto" saved by an older version reads as Italian.
 
 Then Settings > Speech Model shows "Not installed yet" and one button, Download Speech Model. The same install runs from Update Speech Model after an app update, from Try Again after a failure, and from Reinstall Speech Model under Troubleshooting. Its output is shown live under Troubleshooting.
 

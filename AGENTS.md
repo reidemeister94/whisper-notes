@@ -15,7 +15,7 @@ Native macOS app (Swift/SwiftUI) for dictation notes. It records audio, transcri
 - Platform: macOS 14 or later, Apple Silicon, Swift 6.1 or later (Xcode 16.3 or later, or the Command Line Tools).
 - User data: the database, `Audio/` and `CohereBackend/` (the venv and `worker.log`) are in `~/Library/Application Support/WhisperNotes/`. The Markdown export is in `~/Documents/Whisper Notes/` by default, set in Settings. Tests and tools never touch these folders: use temp folders and the injection points `Database(path:)` and `AppState(db:notesFolder:)`.
 - One engine: Cohere Transcribe 2 (`CohereLabs/cohere-transcribe-2.0`) on `mlx-audio==0.6.12`, in a long-lived Python worker that the app owns. There is no VAD and no Hugging Face login.
-- The backend is self-contained in `Sources/WhisperNotes/Resources/CohereBackend`. Never reference the separate `italian-transcriber` project.
+- The backend is self-contained in `Sources/WhisperNotes/Resources/CohereBackend`. Never reference the owner's separate `fonia` CLI (formerly `italian-transcriber`).
 - `requirements.in` holds the direct pin and `requirements.txt` pins every package. The setup script stamps the venv with the hash of `requirements.txt`, and the app reads a different hash as "run setup again". Run Python only through `uv`.
 - The app creates a note on Stop, before transcription. Per-note transcription state is in memory only: a note with audio and empty text is "not transcribed".
 - The live preview during recording is a draft only. The note text always comes from one full pass after Stop.

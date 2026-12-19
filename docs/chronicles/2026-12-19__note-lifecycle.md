@@ -35,3 +35,7 @@ One migration adds `transcriptions.language` (text, nullable), `transcriptions.a
 ## Not verified by hand
 
 Tests cover each behavior with the fake worker and a fake recorder. Not tried in the running app: the save of a take during a real quit (the order of the two terminate observers does not matter, because saving a take saves the draft through the selection change), and the sheet's title hint in a grouped form.
+
+## Later evidence
+
+On 2026-12-19, after this record, a test showed the model does use other languages with the Italian token set: an English and a French sentence came out exactly as with `auto`. On the 153 FLEURS Italian clips `auto` raised the word error rate from 1.05% to 1.10%. The decision stands, an automatic entry would add nothing for Italian, but its reason is that the language is a hint, not that the model cannot detect it.

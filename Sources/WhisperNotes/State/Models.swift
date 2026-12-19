@@ -129,8 +129,9 @@ struct SupportedLanguage: Identifiable, Hashable {
         hasher.combine(code)
     }
 
-    /// Languages supported by Cohere Transcribe 2. The model does not detect the language, so there is no
-    /// "automatic" entry: the app's language is one of these, Italian unless the user picks another.
+    /// Languages supported by Cohere Transcribe 2. The language is a hint: with Italian set, English and French speech
+    /// came out as with "auto", and "auto" lost two names on FLEURS Italian, so there is no "automatic" entry: the
+    /// app's language is one of these, Italian unless the user picks another.
     static let all: [SupportedLanguage] = [
         SupportedLanguage(code: "ar", name: "Arabic"),
         SupportedLanguage(code: "de", name: "German"),

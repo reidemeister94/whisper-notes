@@ -17,7 +17,7 @@ public struct SettingsView: View {
                     }
                 }
                 Text(
-                    "The speech model does not detect the language by itself, so choose the one you speak most. "
+                    "Choose the language you speak most: the speech model uses it as a hint and still writes other languages. "
                         + "Each recording can still pick another."
                 )
                 .font(.caption)
