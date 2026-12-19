@@ -45,7 +45,7 @@ The model is also accurate on real Italian speech. The accuracy evaluation in `T
 | Weights | Word error rate | Character error rate | Real-time factor | Peak memory |
 |---|---|---|---|---|
 | bf16, the ones the app uses | 1.05% | 0.34% | 0.019 | 4.72 GB |
-| 8-bit | 1.08% | | the same | 3.01 GB |
+| 8-bit | 1.08% | not reported | the same | 3.01 GB |
 
 A real-time factor of 0.019 means 52 minutes of audio took 59 s. The word error rate is 0.78% on the short recordings and 1.75% on the long clips, and no error in the long clips falls where two pieces meet. Most errors are foreign names, such as "Martelly" written "Martelli". The 8-bit weights save 1.7 GB but are no faster and change 3 of 153 texts, so the app keeps bf16. Read speech near 1% is close to the ceiling: this set catches regressions, but it does not stand for dictation full of English technical terms. The baseline is `Tools/cohere-backend/baselines/fleurs-it-v1-clean.json`.
 
