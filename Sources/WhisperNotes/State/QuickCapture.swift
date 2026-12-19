@@ -130,7 +130,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
 
     var status: QuickCaptureStatus {
         if recorder.isRecording { return .recording }
-        return appState.transcriptionStates.values.contains(.transcribing) ? .transcribing : .idle
+        return appState.transcriptionStates.values.contains(where: \.isTranscribing) ? .transcribing : .idle
     }
 
     var problem: String? {
@@ -257,7 +257,7 @@ final class QuickCapture<Recorder: CaptureRecorder>: ObservableObject {
     /// Reads `states` rather than `appState.transcriptionStates`: `@Published` reports a change before storing it.
     /// The note's text is stored before its state clears, so it is already readable here.
     private func settle(_ states: [UUID: NoteTranscriptionState]) {
-        for (id, waiting) in awaitingText where states[id] != .transcribing {
+        for (id, waiting) in awaitingText where states[id]?.isTranscribing != true {
             awaitingText[id] = nil
             if case let .failed(message) = states[id] {
                 captureProblem = "Saved without text: \(message)"

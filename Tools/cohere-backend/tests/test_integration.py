@@ -6,11 +6,13 @@ WHISPER_NOTES_COHERE_PYTHON=/path/to/venv/bin/python uv run pytest tests/test_in
 import json
 import os
 import subprocess
+import wave
 from pathlib import Path
 
 import pytest
 
 import bench_transcribe as bench
+from scoring import word_error_rate
 
 PYTHON = os.environ.get("WHISPER_NOTES_COHERE_PYTHON")
 pytestmark = pytest.mark.skipif(not PYTHON, reason="set WHISPER_NOTES_COHERE_PYTHON to opt in")
@@ -60,7 +62,13 @@ def test_worker_serves_speech_noise_and_errors_then_exits_on_eof(
         timeout=600,
         check=True,
     )
-    load, speech, missing, verbatim, *no_speech = map(json.loads, result.stdout.splitlines())
+    lines = [json.loads(line) for line in result.stdout.splitlines()]
+    # The 52 s speech and the 60 s noise are two pieces each: a progress event precedes each answer.
+    assert [line for line in lines if "event" in line] == [
+        {"id": 2, "event": "progress", "done": 2, "total": 2},
+        {"id": 5, "event": "progress", "done": 2, "total": 2},
+    ]
+    load, speech, missing, verbatim, *no_speech = [line for line in lines if "ok" in line]
     assert load["ok"] is True
     long_wer = bench.word_error_rate(bench.LONG_TEXT, speech["text"])
     assert long_wer is not None and long_wer <= 0.1, speech["text"]
@@ -70,3 +78,55 @@ def test_worker_serves_speech_noise_and_errors_then_exits_on_eof(
     assert texts == dict.fromkeys(NO_SPEECH, "")
     assert missing["ok"] is False
     assert verbatim["ok"] is True and verbatim["text"]
+
+
+BATCHED_AND_UPSTREAM = """
+import json, sys
+import cohere_transcribe as backend
+backend.BATCH_SIZE = 2  # Several batches, the last one short.
+transcriber = backend.load_model(backend.DEFAULT_MODEL_ID, lambda: None)
+for path in sys.argv[1:]:
+    progress = []
+    batched = transcriber.transcribe(
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS,
+        on_progress=lambda done, total: progress.append([done, total]),
+    )
+    upstream = transcriber.model.generate(
+        path, language="it", transcript_mode="clean", max_tokens=backend.MAX_TOKENS
+    ).text
+    print(json.dumps({"batched": batched, "upstream": upstream, "progress": progress}))
+"""
+
+
+def test_batched_decoding_matches_upstream_text(fixtures: dict[str, Path], tmp_path: Path) -> None:
+    # Five copies of the long fixture make several 35 s pieces, cut at different points.
+    speech = tmp_path / "speech_x5.wav"
+    with wave.open(str(fixtures["speech_long"])) as audio:
+        frames = audio.readframes(audio.getnframes())
+    with wave.open(str(speech), "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(bench.RATE)
+        audio.writeframes(frames * 5)
+    paths = [speech, fixtures["speech_short"], fixtures["noise_loud_60s"]]
+    result = subprocess.run(
+        [str(PYTHON), "-c", BATCHED_AND_UPSTREAM, *map(str, paths)],
+        cwd=bench.SCRIPT.parent,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=True,
+    )
+    long, short, noise = map(json.loads, result.stdout.splitlines())
+    # One piece decodes alone, exactly as upstream does.
+    assert short["batched"] == short["upstream"]
+    assert noise["batched"] == noise["upstream"]
+    # Rows decoded together round bf16 differently from one row, which can flip a near tie
+    # (on 2026-12-19, punctuation or a repeated word in 1 to 3 pieces of 25 to 45). A bug in
+    # the order or ends of rows would change far more than this.
+    assert (word_error_rate(long["upstream"], long["batched"]) or 0) <= 0.01
+    total = long["progress"][-1][1]
+    assert total > 2
+    assert long["progress"] == [[min(done, total), total] for done in range(2, total + 2, 2)]
+    assert short["progress"] == [] and noise["batched"].strip() == ""

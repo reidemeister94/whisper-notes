@@ -50,7 +50,7 @@ final class AppStateTranscriptionTests {
         #expect(note(id)?.audioFilename == recording.url.lastPathComponent)
         #expect(note(id)?.duration == 4)
         #expect(!appState.showRecording)
-        #expect(appState.transcriptionStates[id] == .transcribing)
+        #expect(appState.transcriptionStates[id] == .transcribing(progress: nil))
 
         await eventually { held.count == 1 }
         try #require(!held.isEmpty)
@@ -105,13 +105,33 @@ final class AppStateTranscriptionTests {
         #expect(!appState.hasUnsavedDraft)
     }
 
+    @Test func longAudioShowsItsProgressUntilTheTextArrives() async throws {
+        var held: [FakeRequest] = []
+        workers.respond = { _, request in held.append(request) }
+        try appState.saveRecording(makeRecording(), title: "Meeting", folderId: nil, language: nil)
+        let id = try #require(appState.selectedTranscriptionId)
+        await eventually { held.count == 1 }
+        let worker = try #require(workers.launched.first)
+        try #require(!held.isEmpty)
+
+        worker.progress(held[0], done: 4, total: 10)
+        await eventually { appState.transcriptionStates[id] == .transcribing(progress: 0.4) }
+        #expect(TranscriptionStatusBanner.transcribingText(0.4) == "Transcribing… 40%")
+        #expect(TranscriptionStatusBanner.transcribingText(nil) == "Transcribing…")
+        #expect(appState.isAwaitingText(id))
+
+        worker.answer(held[0], text: "verbale")
+        await eventually { appState.transcriptionStates[id] == nil }
+        #expect(note(id)?.content == "verbale")
+    }
+
     // MARK: - Failure, retry and re-transcribe
 
     @Test func aFailureMarksTheNoteAndARetryFillsIt() async throws {
         workers.respond = { worker, request in worker.fail(request, error: "Model load failed") }
         try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: nil)
         let id = try #require(appState.selectedTranscriptionId)
-        await eventually { appState.transcriptionStates[id] != .transcribing }
+        await eventually { appState.transcriptionStates[id]?.isTranscribing != true }
         #expect(appState.transcriptionStates[id] == .failed("Model load failed"))
 
         workers.respond = { worker, request in worker.answer(request, text: "retry ok") }
@@ -127,7 +147,7 @@ final class AppStateTranscriptionTests {
         try appState.saveRecording(makeRecording(), title: "Memo", folderId: nil, language: nil)
         let id = try #require(appState.selectedTranscriptionId)
 
-        await eventually { appState.transcriptionStates[id] != .transcribing }
+        await eventually { appState.transcriptionStates[id]?.isTranscribing != true }
 
         #expect(appState.transcriptionStates[id] == .failed(AppState.noSpeechMessage))
         #expect(note(id)?.content == "")
@@ -223,15 +243,15 @@ final class AppStateTranscriptionTests {
         appState.backend.setupScriptURL = script
 
         appState.runBackendSetup(uvPath: "/opt/uv-test/uv")
-        await eventually { appState.transcriptionStates.values.allSatisfy { $0 != .transcribing } }
+        await eventually { appState.transcriptionStates.values.allSatisfy { !$0.isTranscribing } }
         appState.refreshBackendStatus()
         try appState.saveRecording(makeRecording(), title: "During setup", folderId: nil, language: nil)
         let during = try #require(appState.selectedTranscriptionId)
 
         #expect(workers.launched.first?.isTerminated == true)
         #expect(workers.launched.count == 1)
-        #expect(appState.transcriptionStates[first] != .transcribing)
-        #expect(appState.transcriptionStates[queued] != .transcribing)
+        #expect(appState.transcriptionStates[first]?.isTranscribing != true)
+        #expect(appState.transcriptionStates[queued]?.isTranscribing != true)
         #expect(appState.backendStatus == .settingUp)
         #expect(appState.transcriptionStates[during] == .failed(BackendStatus.settingUp.message))
 

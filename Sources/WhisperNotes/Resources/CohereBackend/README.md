@@ -53,8 +53,11 @@ flushed after each line. The worker handles one request at a time, in order.
   load failure (retried on the next request), MLX-Audio missing (the message names the setup
   command).
 - When the model is not in the cache, the request that loads it first sends
-  `{"id":1,"event":"downloading"}`, then its response after the download. A line with
-  `event` is never the final answer to a request.
+  `{"id":1,"event":"downloading"}`, then its response after the download.
+- Audio longer than one 35 s piece sends `{"id":2,"event":"progress","done":8,"total":41}`
+  after each batch of pieces, `done` of `total` pieces transcribed. Audio of one piece sends
+  none.
+- A line with `event` is never the final answer to a request.
 
 stdout carries only these lines: the script moves every other write, from Python or C, to
 stderr. stderr is a free-form log; the client must keep reading it (or send it to a file),
@@ -64,6 +67,46 @@ process and start a new one.
 
 A cached model loads with no network call. Online, a black-holed network made the Hugging
 Face check wait 75 s before it used the cache.
+
+## Batched decoding
+
+The model works on pieces of at most 35 s. `BatchedTranscriber` cuts the audio where
+MLX-Audio's `generate` cuts it (each piece ends at the quietest 0.1 s of its last 5 s), then
+encodes and decodes 8 pieces at a time: the encoder takes the batch padded to its longest
+piece, and the decoder runs all rows in step until every row has ended, greedy as upstream.
+The CPU checks the end of step n while the GPU runs step n+1, so no step waits for a token
+to reach the CPU. It mirrors `generate` of mlx-audio 0.6.12 and calls its internals
+(`_frontend`, `encode`, `decode`, `make_cache`, `prompt_tokens`), so a new pin must be checked
+against it. Word timestamps are not implemented; `encode(..., timestamps=True)` would give the
+per-row states they need.
+
+Measured on 2026-12-19 on an M4 Pro (48 GB), warm worker, median of 3 runs, the same files
+before (upstream `generate`, one piece at a time) and after:
+
+| Audio | Pieces | Before | After |
+|---|---|---|---|
+| 23 s recording | 1 | 0.35 s | 0.33 s |
+| 113 s recording | 4 | 1.83 s | 1.43 s |
+| 243 s voice memo | 8 | 4.45 s | 2.95 s |
+| 13 min of recordings joined | 25 | 13.1 s | 8.9 s |
+| 24 min of recordings joined | 45 | 23.7 s | 16.5 s |
+
+The encoder now takes most of the time. On the 13 min file it took 7.8 s, about 0.31 s per
+piece and compute bound, against 1.5 s for decoding all 25 pieces in batches of 8; on the
+24 min file, 15.3 s against 2.6 s. Batch 16 is no faster overall (9.05 s against 9.03 s on
+the 13 min file) and raises the GPU peak from 5.35 GB to 6.05 GB (4.6 GB before); batch 4
+is 6% slower. Encoding the next batch on a second GPU stream while the current one decodes
+gave no gain (8.72 s against 8.78 s).
+
+Audio of one piece runs the same operations as upstream and gives the same text, as on the
+150 short FLEURS clips of the accuracy set. Rows decoded together round bf16 differently:
+the decoder's matrix products take another kernel with 8 rows than with 1, and the
+encoder's padded batch changes its sums; padding the decoder's memory alone changes
+nothing. Most batched audio still gives the same text: the 113 s and 243 s recordings and
+the FLEURS clips of 2, 5 and 8 minutes. In the 13 and 24 min files (25 and 45 pieces,
+partly the same recordings) two pieces changed: one lost five commas and a repeated
+"domani", the other read "mancano due settimane allo stipendio" for "manca due settimane lo
+stipendio".
 
 ## Audio input
 

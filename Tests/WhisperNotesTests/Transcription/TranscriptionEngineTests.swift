@@ -128,6 +128,24 @@ struct TranscriptionEngineTests {
         #expect(try await engine.transcribe(audioURL: audio, language: "it", verbatim: false) == "long")
     }
 
+    @Test func progressEventsReachTheCallerInOrderBeforeTheText() async throws {
+        workers.respond = { worker, request in
+            worker.progress(request, done: 8, total: 12)
+            worker.emit(#"{"id": 999, "event": "progress", "done": 1, "total": 2}"#)
+            worker.progress(request, done: 12, total: 12)
+            worker.answer(request, text: "long")
+        }
+        let engine = makeEngine()
+        var progress: [[Int]] = []
+
+        let text = try await engine.transcribe(audioURL: audio, language: "it", verbatim: false) { done, total in
+            progress.append([done, total])
+        }
+
+        #expect(text == "long")
+        #expect(progress == [[8, 12], [12, 12]])
+    }
+
     @Test func noTimeoutWhileTheModelDownloads() async throws {
         workers.respond = { worker, request in
             worker.emit(#"{"id": \#(request.id), "event": "downloading"}"#)

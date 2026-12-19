@@ -70,6 +70,10 @@ final class FakeWorker: WorkerProcess {
         emit(#"{"id": \#(request.id), "ok": true, "text": "\#(text)", "seconds": 0.1}"#)
     }
 
+    func progress(_ request: FakeRequest, done: Int, total: Int) {
+        emit(#"{"id": \#(request.id), "event": "progress", "done": \#(done), "total": \#(total)}"#)
+    }
+
     func fail(_ request: FakeRequest, error: String) {
         emit(#"{"id": \#(request.id), "ok": false, "error": "\#(error)"}"#)
     }

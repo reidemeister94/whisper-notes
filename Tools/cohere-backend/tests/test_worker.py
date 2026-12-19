@@ -12,21 +12,19 @@ import cohere_transcribe as backend
 
 
 @dataclass
-class FakeOutput:
-    text: str
-
-
-@dataclass
 class FakeModel:
     text: str = " ciao mondo "
     error: Exception | None = None
+    progress: list[tuple[int, int]] = field(default_factory=list)
     calls: list[tuple[str, dict[str, object]]] = field(default_factory=list)
 
-    def generate(self, audio: str, **kwargs: object) -> FakeOutput:
+    def transcribe(self, audio: str, *, on_progress: backend.Progress, **kwargs: object) -> str:
         self.calls.append((audio, kwargs))
+        for done, total in self.progress:
+            on_progress(done, total)
         if self.error:
             raise self.error
-        return FakeOutput(self.text)
+        return self.text
 
 
 @dataclass
@@ -165,6 +163,16 @@ def test_download_event_comes_before_the_response() -> None:
     event, response = run([{"id": "a", "op": "load"}], FakeLoader(downloads=True))
     assert event == {"id": "a", "event": "downloading"}
     assert response["id"] == "a"
+    assert response["ok"] is True
+
+
+def test_progress_events_come_before_the_response(audio: Path) -> None:
+    loader = FakeLoader(model=FakeModel(progress=[(8, 12), (12, 12)]))
+    *events, response = run([{"id": 5, "op": "transcribe", "audio": str(audio)}], loader)
+    assert events == [
+        {"id": 5, "event": "progress", "done": 8, "total": 12},
+        {"id": 5, "event": "progress", "done": 12, "total": 12},
+    ]
     assert response["ok"] is True
 
 
